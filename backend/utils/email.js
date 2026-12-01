@@ -192,10 +192,14 @@ const detectProvider = () => {
  */
 exports.sendEmail = async ({ to, subject, html, text }) => {
   const provider = detectProvider();
+  const appName = (process.env.APP_NAME || 'EduNexa').trim();
 
   if (provider === 'resend') {
-    // Resend free tier requires verified domain OR uses onboarding@resend.dev for testing
-    const resendFrom = process.env.EMAIL_FROM_RESEND || process.env.EMAIL_FROM || 'EduNexa Security <onboarding@resend.dev>';
+    // Resend free tier uses onboarding@resend.dev until a custom domain is verified
+    const resendFrom =
+      process.env.EMAIL_FROM_RESEND ||
+      process.env.EMAIL_FROM ||
+      `${appName} Security <onboarding@resend.dev>`;
     return sendViaResend({ to, subject, html, text, fromAddress: resendFrom });
   }
 

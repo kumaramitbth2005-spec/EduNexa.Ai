@@ -48,30 +48,11 @@ exports.createAndSendOtp = async ({ email, name, purpose, resend = false }) => {
     }
   }
 
-  // Invalidate any older unused OTPs for this email and purpose
-  await Otp.updateMany(
-    { email: normalizedEmail, purpose, isUsed: false },
-    { $set: { isUsed: true } }
-  );
-
-  // Generate new OTP
+  // Generate new OTP and prepare email template
   const rawOtp = generate6DigitOtp();
   const otpHash = hashOtp(rawOtp);
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
-  // Store hashed OTP in database
-  await Otp.create({
-    email: normalizedEmail,
-    otpHash,
-    purpose,
-    expiresAt,
-    attempts: 0,
-    maxAttempts: MAX_ATTEMPTS,
-    lastSentAt: new Date(),
-    isUsed: false,
-  });
-
-  // Prepare email template based on purpose
   let emailData;
   if (purpose === 'email_verification') {
     emailData = getEmailVerificationTemplate(name, rawOtp, OTP_EXPIRY_MINUTES);
@@ -83,7 +64,7 @@ exports.createAndSendOtp = async ({ email, name, purpose, resend = false }) => {
     throw new Error(`Unsupported OTP purpose: ${purpose}`);
   }
 
-  // Dispatch email and verify acceptance from email provider
+  // Dispatch email FIRST and verify acceptance from email provider before committing OTP/cooldown
   const sendResult = await sendEmail({
     to: normalizedEmail,
     subject: emailData.subject,
@@ -102,11 +83,29 @@ exports.createAndSendOtp = async ({ email, name, purpose, resend = false }) => {
     };
   }
 
+  // Only after provider accepts the email: invalidate older unused OTPs and store the new hashed OTP
+  await Otp.updateMany(
+    { email: normalizedEmail, purpose, isUsed: false },
+    { $set: { isUsed: true } }
+  );
+
+  await Otp.create({
+    email: normalizedEmail,
+    otpHash,
+    purpose,
+    expiresAt,
+    attempts: 0,
+    maxAttempts: MAX_ATTEMPTS,
+    lastSentAt: new Date(),
+    isUsed: false,
+  });
+
   return {
     success: true,
     delivered: true,
     messageId: sendResult.messageId,
     accepted: sendResult.accepted,
+    provider: sendResult.provider,
     expiresInMinutes: OTP_EXPIRY_MINUTES,
     cooldownSeconds: RESEND_COOLDOWN_SECONDS,
   };

@@ -142,7 +142,12 @@ export default function VerifyEmail() {
       setOtp(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to resend code. Please try again.');
+      const errMsg = err.response?.data?.message || 'Failed to resend code. Please try again.';
+      toast.error(errMsg);
+      if (err.response?.status !== 429) {
+        setEmailDelivered(false);
+        setServerNotice(errMsg);
+      }
     } finally {
       setResending(false);
     }
@@ -172,7 +177,9 @@ export default function VerifyEmail() {
           </div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Verify Your Email</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            We sent a 6-digit confirmation code to your inbox.
+            {emailDelivered
+              ? 'We sent a 6-digit confirmation code to your inbox.'
+              : 'Your account is created, but the verification email could not be sent yet.'}
           </p>
         </div>
 
@@ -195,7 +202,7 @@ export default function VerifyEmail() {
         ) : (
           <div className="mb-6 p-3 rounded-xl bg-primary-50 dark:bg-primary-950/50 border border-primary-200 dark:border-primary-800">
             <div className="flex items-center justify-between text-xs text-primary-600 dark:text-primary-400 font-medium mb-1">
-              <span>Verification Code Sent To:</span>
+              <span>{emailDelivered ? 'Verification Code Sent To:' : 'Registered Email:'}</span>
               <button
                 type="button"
                 onClick={() => setEditingEmail((prev) => !prev)}
@@ -266,12 +273,18 @@ export default function VerifyEmail() {
 
           {/* Expiry & Resend */}
           <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 pt-1">
-            <span>
-              Expires in:{' '}
-              <strong className={timeLeft < 60 ? 'text-rose-500' : 'text-gray-800 dark:text-gray-200'}>
-                {formatTime(timeLeft)}
-              </strong>
-            </span>
+            {emailDelivered ? (
+              <span>
+                Expires in:{' '}
+                <strong className={timeLeft < 60 ? 'text-rose-500' : 'text-gray-800 dark:text-gray-200'}>
+                  {formatTime(timeLeft)}
+                </strong>
+              </span>
+            ) : (
+              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                Email not sent yet — click Resend Code
+              </span>
+            )}
 
             <button
               type="button"
