@@ -79,7 +79,8 @@ userSchema.pre('save', async function (next) {
 
 // Compare password
 userSchema.methods.matchPassword = async function (entered) {
-  return await bcrypt.compare(entered, this.password);
+  if (!this.password || !entered) return false;
+  return await bcrypt.compare(String(entered), this.password);
 };
 
 // Generate email verify token

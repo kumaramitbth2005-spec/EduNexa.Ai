@@ -20,6 +20,15 @@ exports.protect = async (req, res, next) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    // Reject guest sessions on all protected routes
+    if (decoded.type === 'guest' || decoded.role === 'guest') {
+      return res.status(403).json({
+        success: false,
+        message: 'Create your free EduNexa account to unlock this feature!',
+        code: 'GUEST_RESTRICTED',
+      });
+    }
+
     // Reject incomplete login tokens
     if (decoded.type === 'login_pending') {
       return res.status(401).json({
@@ -81,7 +90,14 @@ exports.optionalAuth = async (req, res, next) => {
     }
     if (token) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      if (decoded.type !== 'login_pending') {
+      if (decoded.type === 'guest' || decoded.role === 'guest') {
+        req.user = {
+          id: decoded.id,
+          name: 'Guest Explorer',
+          role: 'guest',
+          isGuest: true,
+        };
+      } else if (decoded.type !== 'login_pending') {
         req.user = await User.findById(decoded.id).select('-password');
       }
     }

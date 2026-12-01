@@ -12,6 +12,7 @@ const ForgotPassword = lazy(() => import('../pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('../pages/auth/ResetPassword'));
 const VerifyEmail = lazy(() => import('../pages/auth/VerifyEmail'));
 const VerifyLoginOtp = lazy(() => import('../pages/auth/VerifyLoginOtp'));
+const GuestExplore = lazy(() => import('../pages/guest/GuestExplore'));
 
 // Student
 const StudentDashboard = lazy(() => import('../pages/student/Dashboard'));
@@ -69,16 +70,38 @@ const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard'));
 const UserManagement = lazy(() => import('../pages/admin/UserManagement'));
 
 // Guard components
+const GuestBlockedRedirect = () => {
+  const { openGuestUpgradeModal } = useAuth();
+  React.useEffect(() => {
+    openGuestUpgradeModal();
+  }, [openGuestUpgradeModal]);
+  return <Navigate to="/explore" replace />;
+};
+
 const ProtectedRoute = ({ children, roles }) => {
-  const { isAuthenticated, user, loading } = useAuth();
+  const { isAuthenticated, isGuest, user, loading } = useAuth();
   const location = useLocation();
 
   if (loading) return <LoadingScreen />;
+  if (isGuest) {
+    return <GuestBlockedRedirect />;
+  }
   if (!isAuthenticated) {
     // Preserve requested path and query string so user returns here after login
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
   if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;
+  return children;
+};
+
+const GuestOrAuthRoute = ({ children }) => {
+  const { isAuthenticated, isGuest, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) return <LoadingScreen />;
+  if (!isAuthenticated && !isGuest) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
   return children;
 };
 
@@ -114,6 +137,11 @@ export default function AppRoutes() {
         <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/verify-certificate/:certificateId?" element={<VerifyCertificate />} />
 
+        {/* Guest & Public Learning Routes */}
+        <Route path="/explore" element={<GuestOrAuthRoute><DashboardLayout /></GuestOrAuthRoute>}>
+          <Route index element={<GuestExplore />} />
+        </Route>
+
         {/* Student Routes */}
         <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
           <Route index element={<StudentDashboard />} />
@@ -124,13 +152,13 @@ export default function AppRoutes() {
           <Route index element={<MyLearning />} />
         </Route>
 
-        <Route path="/courses" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+        <Route path="/courses" element={<GuestOrAuthRoute><DashboardLayout /></GuestOrAuthRoute>}>
           <Route index element={<CoursesPage />} />
           <Route path=":id" element={<CourseDetail />} />
-          <Route path=":id/enroll" element={<CourseEnrollmentForm />} />
-          <Route path=":id/assignments" element={<CourseAssignments />} />
-          <Route path=":id/assessment" element={<CourseAssessment />} />
-          <Route path=":id/certificate" element={<CertificatePage />} />
+          <Route path=":id/enroll" element={<ProtectedRoute><CourseEnrollmentForm /></ProtectedRoute>} />
+          <Route path=":id/assignments" element={<ProtectedRoute><CourseAssignments /></ProtectedRoute>} />
+          <Route path=":id/assessment" element={<ProtectedRoute><CourseAssessment /></ProtectedRoute>} />
+          <Route path=":id/certificate" element={<ProtectedRoute><CertificatePage /></ProtectedRoute>} />
         </Route>
 
         {/* Dedicated Fullscreen Learning Experience */}

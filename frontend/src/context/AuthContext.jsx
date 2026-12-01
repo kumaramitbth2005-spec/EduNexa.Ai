@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authService } from '../services';
 import toast from 'react-hot-toast';
+import GuestUpgradeModal from '../components/common/GuestUpgradeModal';
 
 const AuthContext = createContext(null);
 
@@ -8,6 +9,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
+  const [guestModal, setGuestModal] = useState({ isOpen: false, featureName: '' });
 
   useEffect(() => {
     const initAuth = async () => {
@@ -20,16 +22,30 @@ export const AuthProvider = ({ children }) => {
 
       if (token && savedUser) {
         try {
-          setUser(JSON.parse(savedUser));
-          const { data } = await authService.getMe();
-          if (data?.user?.isEmailVerified) {
-            setUser(data.user);
-            localStorage.setItem('edunexa_user', JSON.stringify(data.user));
+          const parsed = JSON.parse(savedUser);
+          setUser(parsed);
+
+          if (parsed?.isGuest || parsed?.role === 'guest') {
+            const { data } = await authService.getGuestMe();
+            if (data?.isGuest && data?.user) {
+              setUser(data.user);
+              localStorage.setItem('edunexa_user', JSON.stringify(data.user));
+            } else {
+              localStorage.removeItem('edunexa_token');
+              localStorage.removeItem('edunexa_user');
+              setUser(null);
+            }
           } else {
-            // Unverified user token should not persist
-            localStorage.removeItem('edunexa_token');
-            localStorage.removeItem('edunexa_user');
-            setUser(null);
+            const { data } = await authService.getMe();
+            if (data?.user?.isEmailVerified) {
+              setUser(data.user);
+              localStorage.setItem('edunexa_user', JSON.stringify(data.user));
+            } else {
+              // Unverified user token should not persist
+              localStorage.removeItem('edunexa_token');
+              localStorage.removeItem('edunexa_user');
+              setUser(null);
+            }
           }
         } catch {
           localStorage.removeItem('edunexa_token');
@@ -93,14 +109,36 @@ export const AuthProvider = ({ children }) => {
     return data;
   }, []);
 
+  // Continue as Guest (server-authorized temporary guest session)
+  const continueAsGuest = useCallback(async () => {
+    const { data } = await authService.guestSession();
+    if (data?.token && data?.user) {
+      localStorage.setItem('edunexa_token', data.token);
+      localStorage.setItem('edunexa_user', JSON.stringify(data.user));
+      setUser(data.user);
+    }
+    return data;
+  }, []);
+
+  const openGuestUpgradeModal = useCallback((featureName = '') => {
+    setGuestModal({ isOpen: true, featureName });
+  }, []);
+
+  const closeGuestUpgradeModal = useCallback(() => {
+    setGuestModal({ isOpen: false, featureName: '' });
+  }, []);
+
   const logout = useCallback(async () => {
-    try { await authService.logout(); } catch {}
+    const currentlyGuest = user?.role === 'guest' || user?.isGuest;
+    if (!currentlyGuest) {
+      try { await authService.logout(); } catch {}
+    }
     localStorage.removeItem('edunexa_token');
     localStorage.removeItem('edunexa_user');
     setUser(null);
-    toast.success('Logged out successfully');
+    toast.success(currentlyGuest ? 'Exited guest mode' : 'Logged out successfully');
     window.location.href = '/login';
-  }, []);
+  }, [user]);
 
   const updateUser = useCallback((updatedUser) => {
     setUser(updatedUser);
@@ -117,7 +155,8 @@ export const AuthProvider = ({ children }) => {
     });
   }, []);
 
-  const isAuthenticated = !!user && user.isEmailVerified !== false;
+  const isGuest = !!user && (user.role === 'guest' || user.isGuest === true);
+  const isAuthenticated = !!user && !isGuest && user.isEmailVerified !== false;
   const isStudent = user?.role === 'student';
   const isTeacher = user?.role === 'teacher';
   const isAdmin = user?.role === 'admin';
@@ -128,6 +167,7 @@ export const AuthProvider = ({ children }) => {
         user,
         loading,
         isAuthenticated,
+        isGuest,
         isStudent,
         isTeacher,
         isAdmin,
@@ -136,6 +176,9 @@ export const AuthProvider = ({ children }) => {
         register,
         verifyEmailOtp,
         resendOtp,
+        continueAsGuest,
+        openGuestUpgradeModal,
+        closeGuestUpgradeModal,
         logout,
         updateUser,
         darkMode,
@@ -143,6 +186,11 @@ export const AuthProvider = ({ children }) => {
       }}
     >
       {children}
+      <GuestUpgradeModal
+        isOpen={guestModal.isOpen}
+        featureName={guestModal.featureName}
+        onClose={closeGuestUpgradeModal}
+      />
     </AuthContext.Provider>
   );
 };

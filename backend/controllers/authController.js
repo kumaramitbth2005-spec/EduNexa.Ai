@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const User = require('../models/User');
 const { createAndSendOtp, verifyOtp } = require('../utils/otpHelper');
 const { verifySmtpConnection, sendEmail } = require('../utils/email');
@@ -86,7 +87,7 @@ exports.register = async (req, res, next) => {
           requiresEmailVerification: true,
           emailDelivered: false,
           email: normalizedEmail,
-          message: `Account details updated, but verification email could not be sent: ${otpResult.message || 'Email delivery failed'}. Please check email settings or click "Resend Code".`,
+          message: "Your account has been created, but we couldn't send your verification email. Please try resending the code.",
         });
       }
 
@@ -95,7 +96,7 @@ exports.register = async (req, res, next) => {
         requiresEmailVerification: true,
         emailDelivered: true,
         email: normalizedEmail,
-        message: 'Account exists but is unverified. A new verification code has been sent to your email.',
+        message: 'Verification code sent successfully. Please check your inbox.',
       });
     }
 
@@ -130,7 +131,7 @@ exports.register = async (req, res, next) => {
         requiresEmailVerification: true,
         emailDelivered: false,
         email: normalizedEmail,
-        message: `Account created successfully! However, verification email delivery failed: ${otpResult.message || 'Email delivery error'}. Please use "Resend Code" once email settings are verified.`,
+        message: "Your account has been created, but we couldn't send your verification email. Please try resending the code.",
       });
     }
 
@@ -140,7 +141,7 @@ exports.register = async (req, res, next) => {
       requiresEmailVerification: true,
       emailDelivered: true,
       email: normalizedEmail,
-      message: 'Registration successful! A 6-digit verification code has been sent to your email.',
+      message: 'Verification code sent successfully. Please check your inbox.',
     });
   } catch (error) {
     next(error);
@@ -219,8 +220,9 @@ exports.login = async (req, res, next) => {
 
     // Strict Gate: If email is not verified, require email verification first
     if (!user.isEmailVerified) {
+      let otpResult = { success: false };
       try {
-        await createAndSendOtp({
+        otpResult = await createAndSendOtp({
           email: normalizedEmail,
           name: user.name,
           purpose: 'email_verification',
@@ -232,8 +234,11 @@ exports.login = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         requiresEmailVerification: true,
+        emailDelivered: otpResult.success === true,
         email: normalizedEmail,
-        message: 'Your email address is not verified. A verification code has been sent to your Gmail inbox.',
+        message: otpResult.success
+          ? 'Your email address is not verified. Verification code sent successfully. Please check your inbox.'
+          : "Your email address is not verified, and we couldn't send your verification email. Please try resending the code.",
       });
     }
 
@@ -377,7 +382,7 @@ exports.resendOtp = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: `A fresh 6-digit verification code has been sent to ${normalizedEmail}.`,
+      message: 'Verification code sent successfully. Please check your inbox.',
     });
   } catch (error) {
     if (error.statusCode === 429) {
@@ -561,4 +566,111 @@ exports.testEmailDelivery = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+// @POST /api/auth/guest
+// Creates a temporary, server-authorized guest session (never grants student/teacher/admin role)
+exports.guestSession = async (req, res) => {
+  const guestId = `guest_${crypto.randomUUID()}`;
+  const expiresInSeconds = 2 * 60 * 60; // 2 hours
+
+  const token = jwt.sign(
+    { id: guestId, type: 'guest', role: 'guest' },
+    process.env.JWT_SECRET,
+    { expiresIn: expiresInSeconds }
+  );
+
+  res.status(200).json({
+    success: true,
+    isGuest: true,
+    expiresIn: expiresInSeconds,
+    token,
+    user: {
+      id: guestId,
+      name: 'Guest Explorer',
+      role: 'guest',
+      isGuest: true,
+    },
+    message: 'Guest exploration session started. Sign up anytime to save progress and unlock all features.',
+  });
+};
+
+// @GET /api/auth/guest-me
+// Validates an active guest JWT on the server without exposing any user records
+exports.getGuestMe = async (req, res) => {
+  if (!req.user || !req.user.isGuest || req.user.role !== 'guest') {
+    return res.status(401).json({
+      success: false,
+      message: 'Guest session invalid or expired.',
+      code: 'GUEST_SESSION_EXPIRED',
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    isGuest: true,
+    user: {
+      id: req.user.id,
+      name: 'Guest Explorer',
+      role: 'guest',
+      isGuest: true,
+    },
+  });
+};
+
+// @GET /api/auth/guest-demo
+// Returns public demo learning materials and demo MCQs for guests
+exports.getGuestDemoContent = async (req, res) => {
+  res.status(200).json({
+    success: true,
+    demoMaterials: [
+      {
+        id: 'demo-dsa-1',
+        title: 'Big-O Time & Space Complexity Cheat Sheet',
+        category: 'Data Structures & Algorithms',
+        summary: 'Understand O(1), O(log n), O(n), O(n log n), and O(n^2) with visual examples and interview tips.',
+        readTime: '4 min read',
+      },
+      {
+        id: 'demo-dbms-1',
+        title: 'DBMS Normalization (1NF to BCNF) Quick Guide',
+        category: 'Database Management Systems',
+        summary: 'Step-by-step breakdown of functional dependencies, candidate keys, and eliminating redundancy.',
+        readTime: '6 min read',
+      },
+      {
+        id: 'demo-os-1',
+        title: 'Process vs Thread & CPU Scheduling Basics',
+        category: 'Operating Systems',
+        summary: 'Compare FCFS, SJF, Round Robin, and context switching overhead for semester exams.',
+        readTime: '5 min read',
+      },
+    ],
+    demoMcqs: [
+      {
+        id: 'mcq-1',
+        topic: 'Algorithms',
+        question: 'What is the worst-case time complexity of Binary Search on a sorted array of n elements?',
+        options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+        correctIndex: 1,
+        explanation: 'Binary Search halves the search space at every comparison, giving O(log n) worst-case time.',
+      },
+      {
+        id: 'mcq-2',
+        topic: 'Data Structures',
+        question: 'Which data structure follows the LIFO (Last In, First Out) principle?',
+        options: ['Queue', 'Linked List', 'Stack', 'Binary Tree'],
+        correctIndex: 2,
+        explanation: 'A Stack pushes and pops elements from the top, following Last In, First Out.',
+      },
+      {
+        id: 'mcq-3',
+        topic: 'Databases',
+        question: 'Which normal form eliminates transitive dependencies of non-prime attributes on a candidate key?',
+        options: ['1NF', '2NF', '3NF', 'Unnormalized Form'],
+        correctIndex: 2,
+        explanation: 'Third Normal Form (3NF) removes transitive dependencies on candidate keys.',
+      },
+    ],
+  });
 };

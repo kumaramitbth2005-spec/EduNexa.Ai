@@ -80,12 +80,18 @@ let cachedTransporter = null;
 let lastUser = null;
 let lastPass = null;
 
+const getSmtpCredentials = () => {
+  const host = (process.env.SMTP_HOST || process.env.EMAIL_HOST || 'smtp.gmail.com').trim();
+  const port = Number(process.env.SMTP_PORT || process.env.EMAIL_PORT) || 587;
+  const user = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
+  const rawPass = process.env.SMTP_PASS || process.env.EMAIL_APP_PASSWORD || process.env.EMAIL_PASS || '';
+  const pass = rawPass.trim().replace(/\s+/g, '');
+  return { host, port, user, pass };
+};
+
 const getSmtpTransporter = () => {
   const nodemailer = require('nodemailer');
-  const user = process.env.EMAIL_USER ? process.env.EMAIL_USER.trim() : '';
-  const pass = process.env.EMAIL_APP_PASSWORD
-    ? process.env.EMAIL_APP_PASSWORD.trim().replace(/\s+/g, '')
-    : (process.env.EMAIL_PASS ? process.env.EMAIL_PASS.trim() : '');
+  const { host, port, user, pass } = getSmtpCredentials();
 
   if (!user || !pass) return null;
 
@@ -94,9 +100,16 @@ const getSmtpTransporter = () => {
   lastUser = user;
   lastPass = pass;
 
+  const secure = port === 465;
+
   cachedTransporter = nodemailer.createTransport({
-    service: 'gmail',
+    host,
+    port,
+    secure,
     auth: { user, pass },
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
     connectionTimeout: 15000,
     greetingTimeout: 10000,
     socketTimeout: 20000,
@@ -106,15 +119,14 @@ const getSmtpTransporter = () => {
 };
 
 const sendViaSmtp = async ({ to, subject, html, text }) => {
-  const user = process.env.EMAIL_USER ? process.env.EMAIL_USER.trim() : '';
-  const pass = process.env.EMAIL_APP_PASSWORD ? process.env.EMAIL_APP_PASSWORD.trim() : '';
+  const { user, pass } = getSmtpCredentials();
 
   if (!user || !pass) {
     if (text) console.warn(`[EMAIL DEV BACKUP] OTP for ${to}:\n${text}\n`);
     return {
       success: false,
       error: 'EMAIL_CONFIG_MISSING',
-      message: 'EMAIL_USER and EMAIL_APP_PASSWORD are not configured. Set RESEND_API_KEY instead for reliable delivery.',
+      message: 'SMTP_USER/SMTP_PASS (or EMAIL_USER/EMAIL_APP_PASSWORD) are not configured. Set RESEND_API_KEY instead for reliable delivery.',
     };
   }
 
@@ -123,12 +135,12 @@ const sendViaSmtp = async ({ to, subject, html, text }) => {
     return {
       success: false,
       error: 'SMTP_TRANSPORTER_UNAVAILABLE',
-      message: 'Could not build Nodemailer transporter. Check EMAIL_USER / EMAIL_APP_PASSWORD.',
+      message: 'Could not build Nodemailer transporter. Check SMTP credentials.',
     };
   }
 
   const cleanRecipient = (to || '').trim().toLowerCase();
-  const senderFrom = `"EduNexa Security" <${user}>`;
+  const senderFrom = process.env.EMAIL_FROM || `"EduNexa Security" <${user}>`;
 
   try {
     console.log(`[EMAIL] Attempting Gmail SMTP delivery to ${cleanRecipient}...`);
@@ -147,10 +159,13 @@ const sendViaSmtp = async ({ to, subject, html, text }) => {
     if (err.message && (err.message.includes('auth') || err.message.includes('Invalid login'))) {
       cachedTransporter = null;
     }
+    const isTimeout = err.code === 'ETIMEDOUT' || err.code === 'ECONNECTION' || err.message.toLowerCase().includes('timeout');
     return {
       success: false,
-      error: err.code === 'ETIMEDOUT' || err.message.includes('timeout') ? 'SMTP_TIMEOUT' : 'SMTP_ERROR',
-      message: `Gmail SMTP failed: ${err.message}`,
+      error: isTimeout ? 'SMTP_TIMEOUT' : 'SMTP_ERROR',
+      message: isTimeout
+        ? 'Unable to connect to the email service. Please try again later.'
+        : 'Email service authentication failed. Please contact support.',
     };
   }
 };
@@ -167,7 +182,8 @@ const detectProvider = () => {
   if (explicit === 'resend') return 'resend';
   // Auto-detect: prefer Resend when RESEND_API_KEY is set
   if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) return 'resend';
-  if (process.env.EMAIL_USER && process.env.EMAIL_APP_PASSWORD) return 'nodemailer';
+  const smtp = getSmtpCredentials();
+  if (smtp.user && smtp.pass) return 'nodemailer';
   return 'none';
 };
 

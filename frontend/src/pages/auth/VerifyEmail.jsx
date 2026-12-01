@@ -23,19 +23,19 @@ export default function VerifyEmail() {
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(60);
+  const [cooldown, setCooldown] = useState(initialDelivered ? 60 : 0);
   const [timeLeft, setTimeLeft] = useState(300); // 5 mins
 
   const inputRefs = useRef([]);
 
-  // 5-minute expiry timer
+  // 5-minute expiry timer (starts only after email submission succeeds)
   useEffect(() => {
-    if (timeLeft <= 0) return;
+    if (!emailDelivered || timeLeft <= 0) return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => Math.max(prev - 1, 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [timeLeft]);
+  }, [emailDelivered, timeLeft]);
 
   // 60-second resend cooldown timer
   useEffect(() => {
@@ -80,6 +80,19 @@ export default function VerifyEmail() {
     if (e.key === 'Backspace' && !otp[index] && index > 0) {
       inputRefs.current[index - 1]?.focus();
     }
+  };
+
+  const handlePaste = (e) => {
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const nextOtp = ['', '', '', '', '', ''];
+    pasted.split('').forEach((ch, i) => {
+      nextOtp[i] = ch;
+    });
+    setOtp(nextOtp);
+    const focusIdx = Math.min(pasted.length, 5);
+    inputRefs.current[focusIdx]?.focus();
   };
 
   const fullOtp = otp.join('');
@@ -243,6 +256,7 @@ export default function VerifyEmail() {
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(idx, e)}
+                  onPaste={handlePaste}
                   className="w-11 h-13 sm:w-12 sm:h-14 text-center text-xl font-bold rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all shadow-sm"
                   autoFocus={idx === 0}
                 />

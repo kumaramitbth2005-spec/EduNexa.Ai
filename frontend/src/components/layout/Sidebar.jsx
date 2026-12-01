@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import {
   LayoutDashboard, BookOpen, FileText, Brain, PenSquare, Users, Briefcase,
   GraduationCap, Settings, LogOut, X, ChevronRight, Zap, Star, Trophy,
-  MessageSquare, BarChart3, UserCheck, Shield, Terminal, Layers, Award
+  MessageSquare, BarChart3, UserCheck, Shield, Terminal, Layers, Award, Compass, Lock, UserPlus
 } from 'lucide-react';
 
 const studentNav = [
@@ -42,10 +42,19 @@ const adminNav = [
   { to: '/community', icon: MessageSquare, label: 'Community' },
 ];
 
+const guestNav = [
+  { to: '/explore', icon: Compass, label: 'Explore Hub', end: true },
+  { to: '/courses', icon: BookOpen, label: 'Browse Courses' },
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', locked: true },
+  { to: '/my-learning', icon: Award, label: 'My Learning', locked: true },
+  { to: '/ai/tutor', icon: Brain, label: 'AI Tutor', locked: true },
+  { to: '/exams', icon: PenSquare, label: 'Examinations', locked: true },
+];
+
 export default function Sidebar({ onClose }) {
-  const { user, logout, isTeacher, isAdmin } = useAuth();
+  const { user, logout, isTeacher, isAdmin, isGuest, openGuestUpgradeModal } = useAuth();
   const navigate = useNavigate();
-  const navItems = isAdmin ? adminNav : isTeacher ? teacherNav : studentNav;
+  const navItems = isGuest ? guestNav : isAdmin ? adminNav : isTeacher ? teacherNav : studentNav;
 
   return (
     <div className="flex flex-col h-full bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800">
@@ -67,7 +76,7 @@ export default function Sidebar({ onClose }) {
       {/* User info */}
       <div
         className="p-4 border-b border-gray-200 dark:border-gray-800 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-        onClick={() => navigate('/dashboard/profile')}
+        onClick={() => (isGuest ? openGuestUpgradeModal('Profile') : navigate('/dashboard/profile'))}
       >
         <div className="flex items-center gap-3">
           <div className="relative">
@@ -102,29 +111,63 @@ export default function Sidebar({ onClose }) {
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto scrollbar-thin">
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-          >
-            <item.icon className="w-4 h-4 flex-shrink-0" />
-            <span className="text-sm">{item.label}</span>
-          </NavLink>
-        ))}
+        {navItems.map((item) =>
+          item.locked ? (
+            <button
+              key={item.to}
+              type="button"
+              onClick={() => openGuestUpgradeModal(item.label)}
+              className="sidebar-link w-full justify-between opacity-75 hover:opacity-100"
+            >
+              <span className="flex items-center gap-3">
+                <item.icon className="w-4 h-4 flex-shrink-0" />
+                <span className="text-sm">{item.label}</span>
+              </span>
+              <Lock className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />
+            </button>
+          ) : (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
+              <item.icon className="w-4 h-4 flex-shrink-0" />
+              <span className="text-sm">{item.label}</span>
+            </NavLink>
+          )
+        )}
       </nav>
 
       {/* Bottom actions */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 space-y-0.5">
-        <NavLink to="/dashboard/profile" className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
-          <Settings className="w-4 h-4" />
-          <span className="text-sm">Settings</span>
-        </NavLink>
-        <button onClick={logout} className="sidebar-link w-full text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 hover:text-red-700">
-          <LogOut className="w-4 h-4" />
-          <span className="text-sm">Logout</span>
-        </button>
+        {isGuest ? (
+          <>
+            <button
+              type="button"
+              onClick={() => navigate('/register')}
+              className="btn-primary w-full py-2 text-xs flex items-center justify-center gap-1.5 mb-2"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Create Free Account</span>
+            </button>
+            <button onClick={logout} className="sidebar-link w-full text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800">
+              <LogOut className="w-4 h-4" />
+              <span className="text-sm">Exit Guest Mode</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <NavLink to="/dashboard/profile" className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
+              <Settings className="w-4 h-4" />
+              <span className="text-sm">Settings</span>
+            </NavLink>
+            <button onClick={logout} className="sidebar-link w-full text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950 hover:text-red-700">
+              <LogOut className="w-4 h-4" />
+              <span className="text-sm">Logout</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

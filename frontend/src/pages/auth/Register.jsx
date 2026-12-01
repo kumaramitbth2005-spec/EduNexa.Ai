@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowRight, ShieldCheck, CheckSquare, Square } from 'lucide-react';
+import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowRight, ShieldCheck, CheckSquare, Square, Compass } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function Register() {
@@ -19,8 +19,22 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { register } = useAuth();
+  const [guestLoading, setGuestLoading] = useState(false);
+  const { register, continueAsGuest } = useAuth();
   const navigate = useNavigate();
+
+  const handleGuestExplore = async () => {
+    try {
+      setGuestLoading(true);
+      await continueAsGuest();
+      toast.success('Welcome! Exploring EduNexa in Guest Mode.');
+      navigate('/explore', { replace: true });
+    } catch {
+      toast.error('Unable to start guest session right now. Please try again.');
+    } finally {
+      setGuestLoading(false);
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -283,8 +297,33 @@ export default function Register() {
           </button>
         </form>
 
+        {/* Guest Mode Option */}
+        <div className="mt-6 pt-5 border-t border-gray-100 dark:border-gray-800">
+          <button
+            type="button"
+            onClick={handleGuestExplore}
+            disabled={loading || guestLoading}
+            className="w-full py-2.5 px-4 rounded-xl border border-purple-200 dark:border-purple-800/70 bg-purple-50/70 dark:bg-purple-950/30 hover:bg-purple-100/80 dark:hover:bg-purple-900/40 text-purple-700 dark:text-purple-300 font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+          >
+            {guestLoading ? (
+              <>
+                <div className="w-4 h-4 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
+                <span>Starting Guest Session...</span>
+              </>
+            ) : (
+              <>
+                <Compass className="w-4 h-4" />
+                <span>Explore EduNexa as Guest</span>
+              </>
+            )}
+          </button>
+          <p className="text-xs text-center text-gray-500 dark:text-gray-400 mt-2">
+            Discover courses and explore learning features without creating an account.
+          </p>
+        </div>
+
         {/* Footer */}
-        <div className="mt-6 pt-6 border-t border-gray-100 dark:border-gray-800 text-center">
+        <div className="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800 text-center">
           <p className="text-sm text-gray-600 dark:text-gray-400">
             Already have an account?{' '}
             <Link to="/login" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">

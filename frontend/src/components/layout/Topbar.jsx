@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { notificationService } from '../../services';
 
 export default function Topbar({ onMenuClick }) {
-  const { darkMode, toggleDarkMode, user } = useAuth();
+  const { darkMode, toggleDarkMode, user, isGuest } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -14,8 +14,10 @@ export default function Topbar({ onMenuClick }) {
   const notifRef = useRef(null);
 
   useEffect(() => {
-    loadNotifications();
-  }, []);
+    if (!isGuest) {
+      loadNotifications();
+    }
+  }, [isGuest]);
 
   useEffect(() => {
     const handler = (e) => {
