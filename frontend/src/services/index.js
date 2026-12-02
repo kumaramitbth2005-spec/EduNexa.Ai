@@ -2,10 +2,7 @@ import api from './api';
 
 export const authService = {
   register: (data) => api.post('/auth/register', data),
-  verifyEmailOtp: (data) => api.post('/auth/verify-email-otp', data),
   login: (data) => api.post('/auth/login', data),
-  verifyLoginOtp: (data) => api.post('/auth/verify-login-otp', data),
-  resendOtp: (data) => api.post('/auth/resend-otp', data),
   guestSession: () => api.post('/auth/guest'),
   getGuestMe: () => api.get('/auth/guest-me'),
   getGuestDemo: () => api.get('/auth/guest-demo'),

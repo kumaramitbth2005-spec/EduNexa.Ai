@@ -10,8 +10,6 @@ const Login = lazy(() => import('../pages/auth/Login'));
 const Register = lazy(() => import('../pages/auth/Register'));
 const ForgotPassword = lazy(() => import('../pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('../pages/auth/ResetPassword'));
-const VerifyEmail = lazy(() => import('../pages/auth/VerifyEmail'));
-const VerifyLoginOtp = lazy(() => import('../pages/auth/VerifyLoginOtp'));
 const GuestExplore = lazy(() => import('../pages/guest/GuestExplore'));
 
 // Student
@@ -129,9 +127,6 @@ export default function AppRoutes() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-        <Route path="/verify-login" element={<VerifyLoginOtp />} />
-        <Route path="/verify-email" element={<VerifyEmail />} />
-        <Route path="/verify-email/:token" element={<VerifyEmail />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/reset-password/:token" element={<ResetPassword />} />

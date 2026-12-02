@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GraduationCap, Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Compass } from 'lucide-react';
@@ -29,6 +29,14 @@ export default function Login() {
 
   const from = location.state?.from || null;
 
+  // Clear credentials when leaving Login page
+  useEffect(() => {
+    return () => {
+      setEmail('');
+      setPassword('');
+    };
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email || !password) {
@@ -38,31 +46,10 @@ export default function Login() {
 
     try {
       setLoading(true);
-      const res = await login(email.trim(), password);
+      const submittedEmail = email.trim();
+      const res = await login(submittedEmail, password);
+      setPassword('');
 
-      // If email is not yet verified -> redirect to verify email
-      if (res.requiresEmailVerification) {
-        toast.error('Email verification required. Code sent to your inbox.');
-        navigate('/verify-email', {
-          state: { email: res.email || email.trim(), from },
-        });
-        return;
-      }
-
-      // If two-step login OTP required -> redirect to verify login OTP
-      if (res.requiresLoginOtp) {
-        toast.success('Security code sent to your registered Gmail address.');
-        navigate('/verify-login', {
-          state: {
-            email: res.email || email.trim(),
-            tempToken: res.tempToken,
-            from,
-          },
-        });
-        return;
-      }
-
-      // If session immediately active
       toast.success(`Welcome back, ${res.user?.name || 'Student'}!`);
       if (from?.pathname) {
         navigate(from.pathname + (from.search || ''), { replace: true });
@@ -74,14 +61,6 @@ export default function Login() {
         navigate('/dashboard', { replace: true });
       }
     } catch (err) {
-      // Check if server indicated unverified account in error response
-      if (err.response?.data?.requiresEmailVerification) {
-        toast.error(err.response.data.message || 'Please verify your email address to continue.');
-        navigate('/verify-email', {
-          state: { email: err.response.data.email || email.trim(), from },
-        });
-        return;
-      }
       let errMsg = err.response?.data?.message;
       if (!errMsg) {
         if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
@@ -117,20 +96,16 @@ export default function Login() {
           </p>
         </div>
 
-        {/* Security Banner */}
-        <div className="mb-6 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/50 flex items-center gap-2.5 text-xs text-indigo-800 dark:text-indigo-300">
-          <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 flex-shrink-0" />
-          <span>Protected with two-step Gmail OTP verification for account security.</span>
-        </div>
-
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="label">Registered Email</label>
             <div className="relative">
               <Mail className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="email"
+                name="email"
+                autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="student@gmail.com"
@@ -151,6 +126,8 @@ export default function Login() {
               <Lock className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"

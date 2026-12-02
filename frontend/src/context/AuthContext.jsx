@@ -37,11 +37,10 @@ export const AuthProvider = ({ children }) => {
             }
           } else {
             const { data } = await authService.getMe();
-            if (data?.user?.isEmailVerified) {
+            if (data?.user) {
               setUser(data.user);
               localStorage.setItem('edunexa_user', JSON.stringify(data.user));
             } else {
-              // Unverified user token should not persist
               localStorage.removeItem('edunexa_token');
               localStorage.removeItem('edunexa_user');
               setUser(null);
@@ -58,10 +57,9 @@ export const AuthProvider = ({ children }) => {
     initAuth();
   }, []);
 
-  // Step 1 of Login (Credentials Check)
+  // Login (Direct JWT session)
   const login = useCallback(async (email, password) => {
     const { data } = await authService.login({ email, password });
-    // Dev mode or future direct auth: token returned immediately without 2FA
     if (data?.token && data?.user) {
       localStorage.setItem('edunexa_token', data.token);
       localStorage.setItem('edunexa_user', JSON.stringify(data.user));
@@ -70,18 +68,7 @@ export const AuthProvider = ({ children }) => {
     return data;
   }, []);
 
-  // Step 2 of Login (OTP Verification -> Issue Session)
-  const verifyLoginOtp = useCallback(async ({ email, otp, tempToken }) => {
-    const { data } = await authService.verifyLoginOtp({ email, otp, tempToken });
-    if (data?.token && data?.user) {
-      localStorage.setItem('edunexa_token', data.token);
-      localStorage.setItem('edunexa_user', JSON.stringify(data.user));
-      setUser(data.user);
-    }
-    return data;
-  }, []);
-
-  // Registration
+  // Registration (Direct JWT session)
   const register = useCallback(async (formData) => {
     const { data } = await authService.register(formData);
     if (data?.token && data?.user) {
@@ -89,23 +76,6 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('edunexa_user', JSON.stringify(data.user));
       setUser(data.user);
     }
-    return data;
-  }, []);
-
-  // Email Verification via OTP
-  const verifyEmailOtp = useCallback(async ({ email, otp }) => {
-    const { data } = await authService.verifyEmailOtp({ email, otp });
-    if (data?.token && data?.user) {
-      localStorage.setItem('edunexa_token', data.token);
-      localStorage.setItem('edunexa_user', JSON.stringify(data.user));
-      setUser(data.user);
-    }
-    return data;
-  }, []);
-
-  // Resend OTP
-  const resendOtp = useCallback(async ({ email, purpose }) => {
-    const { data } = await authService.resendOtp({ email, purpose });
     return data;
   }, []);
 
@@ -156,7 +126,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const isGuest = !!user && (user.role === 'guest' || user.isGuest === true);
-  const isAuthenticated = !!user && !isGuest && user.isEmailVerified !== false;
+  const isAuthenticated = !!user && !isGuest;
   const isStudent = user?.role === 'student';
   const isTeacher = user?.role === 'teacher';
   const isAdmin = user?.role === 'admin';
@@ -172,10 +142,7 @@ export const AuthProvider = ({ children }) => {
         isTeacher,
         isAdmin,
         login,
-        verifyLoginOtp,
         register,
-        verifyEmailOtp,
-        resendOtp,
         continueAsGuest,
         openGuestUpgradeModal,
         closeGuestUpgradeModal,

@@ -49,7 +49,7 @@ const userSchema = new mongoose.Schema(
       linkedin: { type: String, default: '' },
       portfolio: { type: String, default: '' },
     },
-    isEmailVerified: { type: Boolean, default: false },
+    isEmailVerified: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
     emailVerifyToken: String,
     emailVerifyExpire: Date,

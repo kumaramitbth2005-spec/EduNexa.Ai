@@ -20,14 +20,14 @@ const sanitizeUser = (user) => {
 };
 
 // @POST /api/auth/register
-// Registers user in unverified state and sends 6-digit email verification OTP
+// Registers a new user, hashes password, issues JWT immediately, and logs user in
 exports.register = async (req, res, next) => {
   try {
     // Fast fail if database is not connected
     if (User.db.readyState !== 1) {
       return res.status(503).json({
         success: false,
-        message: 'Database is currently connecting or unavailable. Please verify MONGODB_URI in server settings and try again in a few moments.',
+        message: 'Database is currently connecting or unavailable. Please try again in a few moments.',
       });
     }
 
@@ -49,58 +49,13 @@ exports.register = async (req, res, next) => {
 
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
-      if (existingUser.isEmailVerified) {
-        return res.status(400).json({
-          success: false,
-          message: 'An account with this email is already registered and verified. Please log in.',
-        });
-      }
-
-      // Existing unverified account: update credentials and resend verification OTP
-      existingUser.name = name.trim();
-      existingUser.password = password;
-      if (role) existingUser.role = role === 'teacher' ? 'teacher' : 'student';
-      if (college) existingUser.college = college;
-      if (branch) existingUser.branch = branch;
-      if (semester) existingUser.semester = semester;
-      await existingUser.save();
-
-      let otpResult = { success: true };
-      try {
-        otpResult = await createAndSendOtp({
-          email: normalizedEmail,
-          name: existingUser.name,
-          purpose: 'email_verification',
-          resend: true,
-        });
-      } catch (otpErr) {
-        if (otpErr.statusCode === 429) {
-          return res.status(429).json({ success: false, message: otpErr.message });
-        }
-        console.error('Failed to send verification OTP:', otpErr.message);
-        otpResult = { success: false, message: otpErr.message };
-      }
-
-      if (!otpResult.success) {
-        return res.status(200).json({
-          success: true,
-          requiresEmailVerification: true,
-          emailDelivered: false,
-          email: normalizedEmail,
-          message: "Your account has been created, but we couldn't send your verification email. Please try resending the code.",
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        requiresEmailVerification: true,
-        emailDelivered: true,
-        email: normalizedEmail,
-        message: 'Verification code sent successfully. Please check your inbox.',
+      return res.status(400).json({
+        success: false,
+        message: 'An account with this email already exists. Please log in.',
       });
     }
 
-    // Create new unverified user
+    // Create user (password is securely hashed by User model pre-save hook)
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
@@ -109,85 +64,15 @@ exports.register = async (req, res, next) => {
       college: college || '',
       branch: branch || '',
       semester: semester || 1,
-      isEmailVerified: false,
+      isEmailVerified: true,
+      lastLogin: new Date(),
     });
 
-    // Send 6-digit email verification OTP
-    let otpResult = { success: true };
-    try {
-      otpResult = await createAndSendOtp({
-        email: normalizedEmail,
-        name: user.name,
-        purpose: 'email_verification',
-      });
-    } catch (otpErr) {
-      console.error('Failed to dispatch registration OTP:', otpErr.message);
-      otpResult = { success: false, message: otpErr.message };
-    }
-
-    if (!otpResult.success) {
-      return res.status(201).json({
-        success: true,
-        requiresEmailVerification: true,
-        emailDelivered: false,
-        email: normalizedEmail,
-        message: "Your account has been created, but we couldn't send your verification email. Please try resending the code.",
-      });
-    }
-
-    // Do NOT issue access token yet: user must verify OTP first
-    res.status(201).json({
-      success: true,
-      requiresEmailVerification: true,
-      emailDelivered: true,
-      email: normalizedEmail,
-      message: 'Verification code sent successfully. Please check your inbox.',
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @POST /api/auth/verify-email-otp
-// Verifies registration OTP and activates the account
-exports.verifyEmailOtp = async (req, res, next) => {
-  try {
-    const { email, otp } = req.body;
-
-    if (!email || !otp) {
-      return res.status(400).json({ success: false, message: 'Email and 6-digit OTP code are required.' });
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: normalizedEmail });
-
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User account not found.' });
-    }
-
-    // Verify OTP against purpose: email_verification
-    const result = await verifyOtp({
-      email: normalizedEmail,
-      otp,
-      purpose: 'email_verification',
-    });
-
-    if (!result.valid) {
-      return res.status(400).json({ success: false, message: result.message });
-    }
-
-    // Activate email verification status
-    user.isEmailVerified = true;
-    user.emailVerifyToken = undefined;
-    user.emailVerifyExpire = undefined;
-    await user.save({ validateBeforeSave: false });
-
-    // Issue full access JWT
     const token = signToken(user._id);
 
-    res.status(200).json({
+    res.status(201).json({
       success: true,
-      message: 'Email verified successfully! Welcome to EduNexa.',
+      message: 'Account created successfully! Welcome to EduNexa.',
       token,
       user: sanitizeUser(user),
     });
@@ -197,11 +82,16 @@ exports.verifyEmailOtp = async (req, res, next) => {
 };
 
 // @POST /api/auth/login
-// Step 1 of Login: Validates password.
-// If unverified -> sends email verification OTP.
-// If verified -> sends 2FA login OTP and issues temporary token (NO access token yet).
+// Authenticates user with email & password and issues JWT immediately (no OTP required)
 exports.login = async (req, res, next) => {
   try {
+    if (User.db.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database is currently connecting or unavailable. Please try again in a few moments.',
+      });
+    }
+
     const { email, password } = req.body;
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email and password are required.' });
@@ -218,180 +108,19 @@ exports.login = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Your account has been deactivated. Please contact support.' });
     }
 
-    // Strict Gate: If email is not verified, require email verification first
-    if (!user.isEmailVerified) {
-      let otpResult = { success: false };
-      try {
-        otpResult = await createAndSendOtp({
-          email: normalizedEmail,
-          name: user.name,
-          purpose: 'email_verification',
-        });
-      } catch (otpErr) {
-        console.error('Failed to send verification OTP during login:', otpErr.message);
-      }
-
-      return res.status(403).json({
-        success: false,
-        requiresEmailVerification: true,
-        emailDelivered: otpResult.success === true,
-        email: normalizedEmail,
-        message: otpResult.success
-          ? 'Your email address is not verified. Verification code sent successfully. Please check your inbox.'
-          : "Your email address is not verified, and we couldn't send your verification email. Please try resending the code.",
-      });
-    }
-
-    // Step 2: User credentials valid and verified. Send 6-digit Login OTP (2FA)
-    let otpResult = { success: true };
-    try {
-      otpResult = await createAndSendOtp({
-        email: normalizedEmail,
-        name: user.name,
-        purpose: 'login_verification',
-      });
-    } catch (otpErr) {
-      if (otpErr.statusCode === 429) {
-        return res.status(429).json({ success: false, message: otpErr.message });
-      }
-      console.error('Failed to send login OTP:', otpErr.message);
-      otpResult = { success: false, message: otpErr.message };
-    }
-
-    if (!otpResult.success) {
-      return res.status(502).json({
-        success: false,
-        message: `Failed to deliver login code to your Gmail: ${otpResult.message || 'SMTP service error'}. Please check server email settings.`,
-      });
-    }
-
-    // Generate short-lived temp token (10 mins) restricted to login completion only
-    const tempToken = jwt.sign(
-      { id: user._id, email: normalizedEmail, type: 'login_pending' },
-      process.env.JWT_SECRET,
-      { expiresIn: '10m' }
-    );
-
-    res.status(200).json({
-      success: true,
-      requiresLoginOtp: true,
-      tempToken,
-      email: normalizedEmail,
-      message: 'Verification code sent to your registered Gmail address. Please enter the 6-digit code to complete login.',
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-// @POST /api/auth/verify-login-otp
-// Step 2 of Login: Verifies the 6-digit login OTP and issues the full application JWT
-exports.verifyLoginOtp = async (req, res, next) => {
-  try {
-    const { email, otp, tempToken } = req.body;
-
-    if (!email || !otp) {
-      return res.status(400).json({ success: false, message: 'Email and 6-digit verification code are required.' });
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-
-    // Verify tempToken if supplied to ensure valid login session
-    if (tempToken) {
-      try {
-        const decoded = jwt.verify(tempToken, process.env.JWT_SECRET);
-        if (decoded.type !== 'login_pending' || decoded.email !== normalizedEmail) {
-          return res.status(401).json({ success: false, message: 'Invalid or expired login session. Please sign in again.' });
-        }
-      } catch (jwtErr) {
-        return res.status(401).json({ success: false, message: 'Login session expired. Please enter your credentials again.' });
-      }
-    }
-
-    const user = await User.findOne({ email: normalizedEmail });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User account not found.' });
-    }
-
-    // Verify OTP with purpose: login_verification
-    const result = await verifyOtp({
-      email: normalizedEmail,
-      otp,
-      purpose: 'login_verification',
-    });
-
-    if (!result.valid) {
-      return res.status(400).json({ success: false, message: result.message });
-    }
-
-    // Update login timestamps and streaks
     user.lastLogin = new Date();
     user.updateStreak();
     await user.save({ validateBeforeSave: false });
 
-    // Issue authentic full-access application JWT
     const token = signToken(user._id);
 
     res.status(200).json({
       success: true,
-      message: 'Login verification successful! Welcome back.',
+      message: 'Login successful! Welcome back.',
       token,
       user: sanitizeUser(user),
     });
   } catch (error) {
-    next(error);
-  }
-};
-
-// @POST /api/auth/resend-otp
-// Resends OTP with 60-second cooldown enforcement
-exports.resendOtp = async (req, res, next) => {
-  try {
-    const { email, purpose = 'email_verification' } = req.body;
-
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required.' });
-    }
-
-    const validPurposes = ['email_verification', 'login_verification', 'password_reset'];
-    if (!validPurposes.includes(purpose)) {
-      return res.status(400).json({ success: false, message: 'Invalid OTP purpose specified.' });
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: normalizedEmail });
-
-    if (!user) {
-      // Don't reveal user absence
-      return res.status(200).json({ success: true, message: 'If this email is registered, a new verification code has been dispatched.' });
-    }
-
-    const otpResult = await createAndSendOtp({
-      email: normalizedEmail,
-      name: user.name,
-      purpose,
-      resend: true,
-    });
-
-    if (!otpResult.success) {
-      return res.status(502).json({
-        success: false,
-        message: otpResult.message || 'Failed to dispatch verification email. Please check server email settings.',
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Verification code sent successfully. Please check your inbox.',
-    });
-  } catch (error) {
-    if (error.statusCode === 429) {
-      return res.status(429).json({
-        success: false,
-        message: error.message,
-        cooldownRemaining: error.cooldownRemaining,
-      });
-    }
     next(error);
   }
 };

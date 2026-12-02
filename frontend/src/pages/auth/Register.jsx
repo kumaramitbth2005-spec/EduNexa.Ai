@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowRight, ShieldCheck, CheckSquare, Square, Compass } from 'lucide-react';
@@ -22,6 +22,22 @@ export default function Register() {
   const [guestLoading, setGuestLoading] = useState(false);
   const { register, continueAsGuest } = useAuth();
   const navigate = useNavigate();
+
+  // Ensure sensitive credentials are cleared when leaving the page
+  useEffect(() => {
+    return () => {
+      setFormData({
+        name: '',
+        email: '',
+        password: '',
+        confirmPassword: '',
+        role: 'student',
+        college: '',
+        branch: '',
+        semester: 1,
+      });
+    };
+  }, []);
 
   const handleGuestExplore = async () => {
     try {
@@ -71,22 +87,18 @@ export default function Register() {
       setLoading(true);
       const res = await register(formData);
 
-      if (res.emailDelivered === false) {
-        toast.error(res.message || 'Account created, but verification email could not be sent. Please click Resend Code.', {
-          duration: 7000,
-        });
-      } else {
-        toast.success(res.message || 'Registration successful! Verification code sent to your email.');
-      }
+      // Clear sensitive form values after successful submission
+      setFormData((prev) => ({ ...prev, password: '', confirmPassword: '' }));
 
-      // Redirect immediately to email verification OTP page
-      navigate('/verify-email', {
-        state: {
-          email: formData.email.toLowerCase().trim(),
-          emailDelivered: res.emailDelivered !== false,
-          serverMessage: res.message,
-        },
-      });
+      toast.success(res.message || 'Account created successfully! Welcome to EduNexa.');
+
+      if (res.user?.role === 'admin') {
+        navigate('/admin', { replace: true });
+      } else if (res.user?.role === 'teacher') {
+        navigate('/teacher', { replace: true });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err) {
       let errMsg = err.response?.data?.message;
       if (!errMsg) {
@@ -123,12 +135,6 @@ export default function Register() {
           </p>
         </div>
 
-        {/* Security Banner */}
-        <div className="mb-6 p-3 rounded-xl bg-primary-50 dark:bg-primary-950/40 border border-primary-200 dark:border-primary-900/50 flex items-center gap-2.5 text-xs text-primary-800 dark:text-primary-300">
-          <ShieldCheck className="w-4 h-4 text-primary-600 dark:text-primary-400 flex-shrink-0" />
-          <span>A 6-digit confirmation code will be sent to verify your Gmail address.</span>
-        </div>
-
         {/* Role toggle */}
         <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-xl mb-6">
           <button
@@ -156,7 +162,7 @@ export default function Register() {
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="label">Full Name</label>
             <div className="relative">
@@ -164,6 +170,7 @@ export default function Register() {
               <input
                 type="text"
                 name="name"
+                autoComplete="off"
                 value={formData.name}
                 onChange={handleChange}
                 placeholder="Aarav Patel"
@@ -180,6 +187,7 @@ export default function Register() {
               <input
                 type="email"
                 name="email"
+                autoComplete="off"
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="name@gmail.com"
@@ -197,6 +205,7 @@ export default function Register() {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   name="password"
+                  autoComplete="new-password"
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="••••••••"
@@ -220,6 +229,7 @@ export default function Register() {
                 <input
                   type={showConfirmPassword ? 'text' : 'password'}
                   name="confirmPassword"
+                  autoComplete="new-password"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   placeholder="••••••••"
@@ -244,6 +254,7 @@ export default function Register() {
               <input
                 type="text"
                 name="college"
+                autoComplete="off"
                 value={formData.college}
                 onChange={handleChange}
                 placeholder="National Institute of Technology"
@@ -255,6 +266,7 @@ export default function Register() {
               <input
                 type="text"
                 name="branch"
+                autoComplete="off"
                 value={formData.branch}
                 onChange={handleChange}
                 placeholder="Computer Science & Engg."
@@ -286,11 +298,11 @@ export default function Register() {
             {loading ? (
               <>
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>Creating Account & Sending OTP...</span>
+                <span>Creating Account...</span>
               </>
             ) : (
               <>
-                <span>Create Account & Verify Email</span>
+                <span>Create Account</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

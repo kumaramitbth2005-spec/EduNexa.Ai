@@ -48,15 +48,6 @@ exports.protect = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated. Please contact support.' });
     }
 
-    // Strict Gate: Unverified accounts cannot access protected resources
-    if (!user.isEmailVerified) {
-      return res.status(403).json({
-        success: false,
-        message: 'Email verification required. Please verify your email to access this resource.',
-        code: 'EMAIL_VERIFICATION_REQUIRED',
-      });
-    }
-
     req.user = user;
     next();
   } catch (error) {

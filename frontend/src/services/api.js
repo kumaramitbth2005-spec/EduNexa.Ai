@@ -19,8 +19,6 @@ api.interceptors.response.use(
   (error) => {
     const isAuthRoute =
       error.config?.url?.includes('/auth/login') ||
-      error.config?.url?.includes('/auth/verify-login-otp') ||
-      error.config?.url?.includes('/auth/verify-email-otp') ||
       error.config?.url?.includes('/auth/register');
 
     if (error.response?.status === 401 && !isAuthRoute) {
