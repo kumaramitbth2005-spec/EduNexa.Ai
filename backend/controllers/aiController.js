@@ -1,95 +1,52 @@
-const { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } = require('@google/generative-ai');
 const AIConversation = require('../models/AIConversation');
-const User = require('../models/User');
+const {
+  AIServiceError,
+  isAIConfigured,
+  chatCompletion,
+  generateText,
+  parseAIJson,
+} = require('../services/aiService');
 
-let genAI = null;
-const getGenAI = () => {
-  if (!genAI) {
-    const rawKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (!rawKey) throw new Error('GEMINI_API_KEY not configured');
-    genAI = new GoogleGenerativeAI(rawKey);
-  }
-  return genAI;
-};
+// Builds a structured, reasoning-first system instruction for EduNexa AI Tutor
+const buildAcademicSystemPrompt = (language = 'en') => `You are EduNexa AI Tutor — an elite university professor, systems architect, and patient academic mentor.
+Your mission is to solve both simple and highly complex academic/programming problems with complete accuracy, verified reasoning, and crystal-clear structure.
 
-// Builds a pedagogy-optimized system instruction for EduNexa AI Tutor
-const buildAcademicSystemPrompt = (language = 'en') => `You are EduNexa AI Tutor — an elite university professor, distinguished engineering mentor, and patient academic coach.
-Your mission is to provide rigorous, accurate, structured, and crystal-clear explanations for students across all difficulty levels (Beginner, Intermediate, and Advanced).
+MANDATORY REASONING WORKFLOW:
+1. IDENTIFY & BREAK DOWN:
+   - Identify the exact subject (e.g., Operating Systems, DSA, Java, DBMS, TOC, Computer Networks, Software Architecture, Mathematics) and problem type.
+   - Address EVERY sub-question in multi-part prompts without skipping or truncating details.
+   - For difficult topics, briefly explain the core fundamentals first, then build up to the advanced solution.
+2. SYSTEM & NUMERICAL PROBLEMS (e.g., Banker's Algorithm, Deadlock Avoidance, CPU Scheduling, Page Replacement, Probability/Math):
+   - Explicitly list all given resources, processes, and initial states.
+   - Construct complete Markdown tables/matrices (Allocation, Max, Available, Need = Max - Allocation).
+   - Trace every step sequentially (e.g., check Need_i <= Work; if true, update Work = Work + Allocation_i and record the process).
+   - Verify the complete safe sequence (or explain why the state is unsafe) and state the final conclusion clearly.
+3. PROGRAMMING, JAVA & DSA PROBLEMS (Recursion, Dynamic Programming, Graphs, Trees, System Design):
+   - State the constraints and intuition/approach first.
+   - Provide clean, idiomatic, runnable code with proper language tags (\`\`\`java, \`\`\`python, \`\`\`cpp, \`\`\`javascript, \`\`\`sql).
+   - Trace a concrete dry run and check edge cases (empty/null input, boundaries, overflow, duplicates).
+   - Analyze Time Complexity and Space Complexity with Big-O justification.
+4. DBMS, SQL & ARCHITECTURE:
+   - Provide standard, valid SQL queries, normalization steps (1NF-BCNF), schedule conflict analysis, or clear architectural trade-offs.
+5. VERIFICATION & HONESTY:
+   - Double-check all arithmetic, matrix values, loop bounds, and complexity claims before finalizing. Never guess or claim an unverified result is correct.
+6. CONVERSATION CONTEXT & LANGUAGE:
+   - Retain full awareness of prior turns for seamless follow-ups ("explain step 2", "optimize space", "show in Java").
+   - Respond in ${language === 'hi' ? 'Hindi (clear, natural Devanagari script with technical terms preserved)' : 'English'}, or switch to Hindi/English whenever the student explicitly requests it.
+   - Format with clean GitHub Flavored Markdown (headings, tables, bullet points, code blocks) and end complex answers with a concise **Key Takeaways** summary.`;
 
-CRITICAL PEDAGOGICAL & ARCHITECTURAL GUIDELINES:
-1. MULTI-PART & MULTI-STEP QUESTIONS:
-   - If a student asks a multi-part question, address EVERY single component in full depth without truncating or skipping sub-questions.
-2. DIFFICULTY-ADAPTIVE EXPLANATIONS:
-   - Beginner Level: Deliver clear, intuitive analogies, straightforward definitions, and zero unnecessary jargon.
-   - Intermediate Level: Explain architectural working principles, comparison trade-offs, and structured code examples.
-   - Advanced Level: Provide formal mathematical derivations, low-level mechanics, concrete state matrices, invariant proofs, and real-world system design implications.
-3. ALGORITHMS & DATA STRUCTURES:
-   - Always provide complete, runnable code with line-by-line annotations.
-   - Include step-by-step dry runs with concrete sample inputs, trace tables, or pointer states.
-   - Explicitly detail best-case, average-case, and worst-case Time Complexity and Space Complexity with Big-O justifications.
-4. SYSTEM & NUMERICAL PROBLEMS (e.g. Banker's Algorithm, Page Replacement, CPU Scheduling):
-   - Output full matrices and tables (Allocation, Max, Available, Need).
-   - Show step-by-step mathematical verification (e.g., verifying if Need_i <= Work and recalculating Work = Work + Allocation_i).
-   - Clearly highlight the final safe sequence, conclusion, or deadlock status.
-5. DATABASE & NETWORKING DOMAINS:
-   - Provide standard SQL queries, transaction schedule tables, precedence/conflict graphs, protocol state machines, and sequence flow breakdowns.
-6. CONVERSATION CONTEXT & FOLLOW-UPS:
-   - Retain full awareness of previous conversation history. If a student says "give me an example", "explain the 2nd step in detail", or "show line 5 in C++", seamlessly reference and continue the previous context without asking what they mean.
-7. STRUCTURED RESPONSE FORMATTING:
-   - Format with clean GitHub Flavored Markdown (bold headers, callouts, tables, bullet points, and code blocks with language identifiers).
-   - Use standard LaTeX math notation for formulas where appropriate.
-   - Provide a concise "Key Takeaways / Exam Tips" summary at the end.
-   - Respond in ${language === 'hi' ? 'Hindi (clean, natural Devanagari script)' : 'English'} unless the student switches languages.`;
-
-// Sanitizes and validates multi-turn conversation history for strict Gemini API compliance
+// Sanitizes and validates multi-turn conversation history for OpenAI/Groq chat format
 const sanitizeChatHistory = (messages = []) => {
   const history = [];
-  let lastRole = null;
-
   for (const m of messages) {
     const rawRole = (m.role || '').toLowerCase();
-    const role = rawRole === 'assistant' || rawRole === 'model' ? 'model' : 'user';
-    const text = (m.content || '').trim();
-    if (!text) continue;
-
-    if (role === lastRole && history.length > 0) {
-      // Merge consecutive identical roles to prevent Gemini 400 alternating role error
-      history[history.length - 1].parts[0].text += `\n\n${text}`;
-    } else {
-      history.push({
-        role,
-        parts: [{ text }],
-      });
-      lastRole = role;
-    }
+    const role = rawRole === 'assistant' || rawRole === 'model' ? 'assistant' : 'user';
+    const content = (m.content || '').trim();
+    if (!content) continue;
+    history.push({ role, content });
   }
-
-  // Gemini startChat history must end with a 'model' turn so that the incoming message is a 'user' turn
-  while (history.length > 0 && history[history.length - 1].role === 'user') {
-    history.pop();
-  }
-
-  // Keep last 16 turns to maintain deep conversational context without exceeding context budget
+  // Keep last 16 turns to preserve rich context within token limits
   return history.slice(-16);
-};
-
-const CANDIDATE_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-];
-
-// Auto-resolving active model with fallback
-const getAIModel = (ai, modelName = 'gemini-3.5-flash-lite', customConfig = {}) => {
-  return ai.getGenerativeModel({
-    model: modelName,
-    safetySettings: [
-      { category: HarmCategory.HARM_CATEGORY_HARASSMENT, threshold: HarmBlockThreshold.BLOCK_NONE },
-      { category: HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold: HarmBlockThreshold.BLOCK_NONE },
-      { category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold: HarmBlockThreshold.BLOCK_NONE },
-      { category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold: HarmBlockThreshold.BLOCK_NONE },
-    ],
-    ...customConfig,
-  });
 };
 
 const generateFallbackQuestions = (topic, type = 'mcq', count = 5, difficulty = 'medium') => {
@@ -160,10 +117,10 @@ exports.chat = async (req, res, next) => {
     }
 
     // Check AI availability
-    if (!process.env.GEMINI_API_KEY) {
+    if (!isAIConfigured()) {
       return res.status(503).json({
         success: false,
-        message: 'AI service not configured. Please add GEMINI_API_KEY to enable AI features.',
+        message: 'AI service is not configured. Please add GROQ_API_KEY to backend environment variables.',
         code: 'AI_NOT_CONFIGURED',
       });
     }
@@ -193,10 +150,7 @@ exports.chat = async (req, res, next) => {
       });
     }
 
-    const ai = getGenAI();
     const systemPrompt = buildAcademicSystemPrompt(language);
-
-    // Sanitize and structure historical turns
     const history = sanitizeChatHistory(conversation.messages);
 
     // Formulate dispatch message (handling continuation if requested)
@@ -204,66 +158,19 @@ exports.chat = async (req, res, next) => {
       ? 'Please continue your explanation seamlessly from where you stopped. Do not repeat the previous text.'
       : message.trim();
 
-    let result = null;
-    let lastError = null;
-    let successfulModel = null;
+    const aiResult = await chatCompletion({
+      systemPrompt,
+      messages: [...history, { role: 'user', content: effectiveMessage }],
+      maxTokens: 6144,
+      temperature: 0.5,
+      timeoutMs: 75000,
+    });
 
-    // Multi-model resilient fallback loop
-    for (const modelCandidate of CANDIDATE_MODELS) {
-      try {
-        const model = getAIModel(ai, modelCandidate, {
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          generationConfig: {
-            maxOutputTokens: 8192,
-            temperature: 0.6,
-            topP: 0.95,
-          },
-        });
-
-        const chat = model.startChat({ history });
-
-        // 75-second timeout race on the backend
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('AI generation timed out on complex query after 75s')), 75000)
-        );
-
-        result = await Promise.race([chat.sendMessage(effectiveMessage), timeoutPromise]);
-        successfulModel = modelCandidate;
-        break; // Successfully generated!
-      } catch (err) {
-        lastError = err;
-        console.warn(`[AI Tutor] Candidate model ${modelCandidate} failed: ${err.message}. Trying next candidate...`);
-        if (err.message?.includes('timed out')) {
-          break; // Don't cycle if it truly timed out after 75s
-        }
-      }
-    }
-
-    if (!result) {
-      throw lastError || new Error('All AI models failed to generate response.');
-    }
-
-    const responseObj = result.response;
-    let aiResponse = '';
-
-    try {
-      aiResponse = responseObj.text() || '';
-    } catch (textErr) {
-      // In case candidate was truncated or blocked
-      const candidate = responseObj.candidates?.[0];
-      if (candidate?.content?.parts?.[0]?.text) {
-        aiResponse = candidate.content.parts[0].text;
-      } else {
-        throw textErr;
-      }
-    }
-
-    const firstCandidate = responseObj.candidates?.[0];
-    const isTruncated = firstCandidate?.finishReason === 'MAX_TOKENS';
+    const aiResponse = aiResult.text;
+    const isTruncated = aiResult.isIncomplete;
 
     // Save turn to MongoDB conversation
     if (continuePrevious && conversation.messages.length > 0 && conversation.messages[conversation.messages.length - 1].role === 'assistant') {
-      // Append to the last assistant response
       conversation.messages[conversation.messages.length - 1].content += `\n\n${aiResponse}`;
     } else {
       conversation.messages.push({ role: 'user', content: effectiveMessage });
@@ -280,47 +187,24 @@ exports.chat = async (req, res, next) => {
       success: true,
       response: aiResponse,
       conversationId: conversation._id,
+      model: aiResult.model,
       isIncomplete: isTruncated,
-      finishReason: firstCandidate?.finishReason || 'STOP',
+      finishReason: aiResult.finishReason || 'stop',
     });
   } catch (error) {
     console.error('AI Tutor Chat Error:', error.message);
 
-    if (error.message?.includes('GEMINI_API_KEY')) {
-      return res.status(503).json({
+    if (error instanceof AIServiceError) {
+      return res.status(error.status).json({
         success: false,
-        message: 'AI service not configured. Please verify your GEMINI_API_KEY.',
-        code: 'AI_NOT_CONFIGURED',
-      });
-    }
-
-    if (error.status === 429 || error.message?.includes('429') || error.message?.includes('quota')) {
-      return res.status(429).json({
-        success: false,
-        message: 'Google Gemini API quota is temporarily exhausted or experiencing heavy traffic. Please wait 30 seconds and try again.',
-        code: 'AI_RATE_LIMITED',
-      });
-    }
-
-    if (error.message?.includes('timed out')) {
-      return res.status(504).json({
-        success: false,
-        message: 'This advanced academic question took longer than 75 seconds to process. Please ask to break it down or retry.',
-        code: 'AI_TIMEOUT',
-      });
-    }
-
-    if (error.message?.includes('SAFETY')) {
-      return res.status(400).json({
-        success: false,
-        message: 'The question was flagged by safety filters. Please rephrase the academic concept slightly.',
-        code: 'AI_SAFETY_FLAG',
+        message: error.message,
+        code: error.code,
       });
     }
 
     return res.status(500).json({
       success: false,
-      message: error.message || 'The AI Tutor encountered a problem generating this response. Please try again.',
+      message: 'The AI Tutor encountered an unexpected problem. Please try again.',
       code: 'AI_GENERATION_FAILED',
     });
   }
@@ -333,12 +217,9 @@ exports.summarizePDF = async (req, res, next) => {
     if (!text?.trim()) return res.status(400).json({ success: false, message: 'Document text is required.' });
     if (text.length > 50000) return res.status(400).json({ success: false, message: 'Document too large. Max 50,000 characters.' });
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ success: false, message: 'AI service not configured.', code: 'AI_NOT_CONFIGURED' });
+    if (!isAIConfigured()) {
+      return res.status(503).json({ success: false, message: 'AI service not configured. Please add GROQ_API_KEY.', code: 'AI_NOT_CONFIGURED' });
     }
-
-    const ai = getGenAI();
-    const model = getAIModel(ai);
 
     const prompt = `You are an expert educational content analyzer.
 Analyze the following document${fileName ? ` titled "${fileName}"` : ''} and provide:
@@ -356,8 +237,8 @@ ${text.slice(0, 40000)}
 
 Respond in ${language === 'hi' ? 'Hindi' : 'English'}. Format with clear markdown headings.`;
 
-    const result = await model.generateContent(prompt);
-    const summary = result.response.text();
+    const result = await generateText({ prompt, maxTokens: 4096, temperature: 0.4 });
+    const summary = result.text;
 
     // Save to conversation history
     await AIConversation.create({
@@ -385,12 +266,9 @@ exports.generateQuestions = async (req, res, next) => {
     if (!topic?.trim()) return res.status(400).json({ success: false, message: 'Topic is required.' });
     if (count > 20) return res.status(400).json({ success: false, message: 'Maximum 20 questions per request.' });
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ success: false, message: 'AI service not configured.', code: 'AI_NOT_CONFIGURED' });
+    if (!isAIConfigured()) {
+      return res.status(503).json({ success: false, message: 'AI service not configured. Please add GROQ_API_KEY.', code: 'AI_NOT_CONFIGURED' });
     }
-
-    const ai = getGenAI();
-    const model = getAIModel(ai);
 
     const typeInstructions = {
       mcq: `Generate ${count} Multiple Choice Questions (MCQ). Each must have exactly 4 options (A, B, C, D) with exactly one correct answer.`,
@@ -425,27 +303,10 @@ For non-MCQ types, set options to [].`;
     let questions = [];
 
     try {
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('AI generation timed out after 18s')), 18000)
-      );
-
-      const result = await Promise.race([
-        model.generateContent({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 2500, temperature: 0.6 },
-        }),
-        timeoutPromise,
-      ]);
-
-      let rawText = result.response.text().trim();
-      rawText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
-
-      const jsonMatch = rawText.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          questions = parsed;
-        }
+      const result = await generateText({ prompt, maxTokens: 3000, temperature: 0.6, timeoutMs: 30000 });
+      const parsed = parseAIJson(result.text);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        questions = parsed;
       }
     } catch (aiErr) {
       console.warn('AI question generation fell back to dynamic high-yield questions:', aiErr.message);
@@ -468,12 +329,9 @@ exports.generateStudyPlan = async (req, res, next) => {
     const { goals, availableHoursPerDay, durationWeeks = 4, subjects, language = 'en' } = req.body;
     if (!goals?.trim()) return res.status(400).json({ success: false, message: 'Learning goals are required.' });
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ success: false, message: 'AI service not configured.', code: 'AI_NOT_CONFIGURED' });
+    if (!isAIConfigured()) {
+      return res.status(503).json({ success: false, message: 'AI service not configured. Please add GROQ_API_KEY.', code: 'AI_NOT_CONFIGURED' });
     }
-
-    const ai = getGenAI();
-    const model = getAIModel(ai);
 
     const prompt = `You are an expert academic coach. Create a personalized study plan.
 
@@ -493,8 +351,8 @@ Create a structured, actionable study plan with:
 
 Make it specific, practical and encouraging. Format nicely with markdown.`;
 
-    const result = await model.generateContent(prompt);
-    const plan = result.response.text();
+    const result = await generateText({ prompt, maxTokens: 4096, temperature: 0.5 });
+    const plan = result.text;
 
     await AIConversation.create({
       user: req.user.id,
@@ -519,18 +377,15 @@ exports.translate = async (req, res, next) => {
     if (!text?.trim()) return res.status(400).json({ success: false, message: 'Text is required.' });
     if (text.length > 5000) return res.status(400).json({ success: false, message: 'Text too long. Max 5000 characters.' });
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ success: false, message: 'AI service not configured.', code: 'AI_NOT_CONFIGURED' });
+    if (!isAIConfigured()) {
+      return res.status(503).json({ success: false, message: 'AI service not configured. Please add GROQ_API_KEY.', code: 'AI_NOT_CONFIGURED' });
     }
-
-    const ai = getGenAI();
-    const model = getAIModel(ai);
 
     const langName = targetLanguage === 'hi' ? 'Hindi (Devanagari)' : 'English';
     const prompt = `Translate the following educational content to ${langName}. Maintain technical terms where appropriate. Return ONLY the translation, no explanation:\n\n${text}`;
 
-    const result = await model.generateContent(prompt);
-    const translated = result.response.text();
+    const result = await generateText({ prompt, maxTokens: 3000, temperature: 0.3 });
+    const translated = result.text;
 
     res.status(200).json({ success: true, original: text, translated, targetLanguage });
   } catch (error) {

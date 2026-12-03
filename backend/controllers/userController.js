@@ -3,7 +3,12 @@ const fs = require('fs');
 const User = require('../models/User');
 const Enrollment = require('../models/Enrollment');
 const Result = require('../models/Result');
-const { cloudinary } = require('../config/cloudinary');
+const {
+  cloudinary,
+  isCloudinaryConfigured,
+  uploadAvatarBufferToCloudinary,
+  saveAvatarBufferToDisk,
+} = require('../config/cloudinary');
 
 // @GET /api/users/profile
 exports.getProfile = async (req, res, next) => {
@@ -38,15 +43,34 @@ exports.updateProfile = async (req, res, next) => {
 // @PUT /api/users/avatar
 exports.uploadAvatar = async (req, res, next) => {
   try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'No file uploaded.' });
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'No image file uploaded.' });
     }
 
-    // Determine avatar URL: Cloudinary URL or local static URL
-    let avatarUrl = req.file.path;
-    if (!avatarUrl || !avatarUrl.startsWith('http')) {
+    let avatarUrl = '';
+
+    if (isCloudinaryConfigured) {
+      try {
+        const result = await uploadAvatarBufferToCloudinary(req.file.buffer);
+        avatarUrl = result.secure_url || result.url;
+      } catch (cloudErr) {
+        const msg = cloudErr?.message || 'Cloudinary upload failed';
+        console.error('[Avatar Upload] Cloudinary error:', msg);
+        if (msg.toLowerCase().includes('cloud_name')) {
+          return res.status(400).json({
+            success: false,
+            message: `Invalid Cloudinary configuration (${msg}). Please set CLOUDINARY_CLOUD_NAME to your exact lowercase Cloud Name from the Cloudinary Dashboard.`,
+          });
+        }
+        return res.status(502).json({
+          success: false,
+          message: `Failed to upload profile picture to Cloudinary: ${msg}`,
+        });
+      }
+    } else {
+      const filename = saveAvatarBufferToDisk(req.file.buffer, req.file.originalname, req.user.id);
       const baseUrl = `${req.protocol}://${req.get('host')}`;
-      avatarUrl = `${baseUrl}/uploads/avatars/${req.file.filename}`;
+      avatarUrl = `${baseUrl}/uploads/avatars/${filename}`;
     }
 
     // Remove old avatar if locally stored or on Cloudinary

@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
   LayoutDashboard, BookOpen, FileText, Brain, PenSquare, Users, Briefcase,
-  GraduationCap, Settings, LogOut, X, ChevronRight, Zap, Star, Trophy,
+  GraduationCap, Settings, LogOut, X, Zap, Star, Trophy,
   MessageSquare, BarChart3, UserCheck, Shield, Terminal, Layers, Award, Compass, Lock, UserPlus
 } from 'lucide-react';
 
@@ -52,7 +52,7 @@ const guestNav = [
 ];
 
 export default function Sidebar({ onClose }) {
-  const { user, logout, isTeacher, isAdmin, isGuest, openGuestUpgradeModal } = useAuth();
+  const { logout, isTeacher, isAdmin, isGuest, openGuestUpgradeModal } = useAuth();
   const navigate = useNavigate();
   const navItems = isGuest ? guestNav : isAdmin ? adminNav : isTeacher ? teacherNav : studentNav;
 
@@ -71,30 +71,6 @@ export default function Sidebar({ onClose }) {
         <button onClick={onClose} className="p-1 lg:hidden text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
           <X className="w-5 h-5" />
         </button>
-      </div>
-
-      {/* User info */}
-      <div
-        className="p-4 border-b border-gray-200 dark:border-gray-800 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-        onClick={() => (isGuest ? openGuestUpgradeModal('Profile') : navigate('/dashboard/profile'))}
-      >
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            {user?.avatar ? (
-              <img src={user.avatar} alt={user.name} className="w-10 h-10 rounded-full object-cover" />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-purple-500 flex items-center justify-center text-white font-semibold text-sm">
-                {user?.name?.charAt(0)?.toUpperCase()}
-              </div>
-            )}
-            <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-gray-900" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{user?.name}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{user?.role}</p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
-        </div>
       </div>
 
       {/* Role badge */}

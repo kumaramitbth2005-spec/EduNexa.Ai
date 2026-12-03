@@ -46,7 +46,7 @@ export default function DashboardLayout() {
       {/* Mobile/Tablet Drawer Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-20 bg-black/50 backdrop-blur-[1px] lg:hidden transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden transition-opacity duration-300"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -55,7 +55,7 @@ export default function DashboardLayout() {
       {/* Mobile/Tablet Slide-out Drawer */}
       <aside
         className={`
-          fixed top-0 left-0 z-30 h-full w-64 transform transition-transform duration-300 ease-in-out lg:hidden
+          fixed top-0 left-0 z-50 h-full w-64 transform transition-transform duration-300 ease-in-out lg:hidden
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
@@ -63,7 +63,7 @@ export default function DashboardLayout() {
       </aside>
 
       {/* Desktop Collapsible Sidebar + Edge Toggle Button */}
-      <div className="relative hidden lg:flex h-full flex-shrink-0">
+      <div className="relative hidden lg:flex h-full flex-shrink-0 z-30">
         <aside
           className={`h-full overflow-hidden transition-all duration-300 ease-in-out ${
             isCollapsed ? 'w-0' : 'w-64'
@@ -84,8 +84,8 @@ export default function DashboardLayout() {
             bg-white dark:bg-gray-800 border border-purple-200 dark:border-purple-700
             text-primary-600 dark:text-purple-300 shadow-md
             hover:shadow-lg hover:scale-110 hover:bg-purple-50 dark:hover:bg-purple-900/50
-            transition-all duration-300 ease-in-out absolute top-5 z-40
-            ${isCollapsed ? '-right-5' : '-right-3.5'}
+            transition-all duration-300 ease-in-out absolute top-4 z-30
+            ${isCollapsed ? '-right-4' : '-right-3.5'}
           `}
         >
           <ChevronLeft
@@ -97,9 +97,9 @@ export default function DashboardLayout() {
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden transition-all duration-300">
-        <Topbar onMenuClick={() => setMobileOpen(true)} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6 scrollbar-thin">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden transition-all duration-300 relative z-0">
+        <Topbar onMenuClick={() => setMobileOpen(true)} sidebarCollapsed={isCollapsed} />
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6 scrollbar-thin relative z-0">
           <div className="max-w-7xl mx-auto animate-fade-in">
             <Outlet />
           </div>

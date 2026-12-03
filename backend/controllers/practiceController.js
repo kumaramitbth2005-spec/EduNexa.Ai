@@ -1,28 +1,8 @@
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const PracticeSession = require('../models/PracticeSession');
 const TopicMastery = require('../models/TopicMastery');
 const SubjectNote = require('../models/SubjectNote');
 const DsaTopic = require('../models/DsaTopic');
-
-// Initialize Gemini if key exists
-let genAI = null;
-const getGenAI = () => {
-  if (!genAI) {
-    const rawKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
-    if (!rawKey) throw new Error('GEMINI_API_KEY not configured');
-    genAI = new GoogleGenerativeAI(rawKey);
-  }
-  return genAI;
-};
-
-// Robust helper to strip code fences and parse JSON
-const parseAIJson = (rawText) => {
-  let cleaned = rawText.trim();
-  cleaned = cleaned.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
-  const jsonMatch = cleaned.match(/\[[\s\S]*\]/) || cleaned.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error('No valid JSON structure found in AI response');
-  return JSON.parse(jsonMatch[0]);
-};
+const { isAIConfigured, generateText, parseAIJson } = require('../services/aiService');
 
 // Fallback question generator when AI is unavailable or rate-limited
 const generateFallbackQuestions = (topic, category, difficulty) => {
@@ -200,21 +180,14 @@ exports.generatePractice = async (req, res, next) => {
 
     let generatedQuestions = [];
 
-    // Attempt Gemini AI generation if key is present
-    if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
-      const candidateModels = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.5-flash'];
-      for (const mName of candidateModels) {
-        try {
-          const ai = getGenAI();
-          const model = ai.getGenerativeModel({
-            model: mName,
-            generationConfig: { maxOutputTokens: 2500, temperature: 0.7 }
-          });
-
+    // Attempt Groq AI generation if configured
+    if (isAIConfigured()) {
+      try {
         const prompt = `You are an elite Computer Science Professor and Technical Interview Evaluator.
 Generate a high-yield practice session for the topic: "${trimmedTopic}".
 Subject/Context: "${subject}". ${contextualNote ? `Notes: "${contextualNote}".` : ''}
-Difficulty Level: "${difficulty}". Category: "${category}". Questions: ${Math.min(Math.max(count, 3), 5)}.
+Difficulty Level: "${difficulty}" (beginner = foundational concepts, medium = applied problem-solving, hard = challenging DSA/system design/multi-step edge cases).
+Category: "${category}". Questions: ${Math.min(Math.max(count, 3), 5)}.
 
 Return ONLY a valid JSON array of objects without markdown formatting:
 [
@@ -237,20 +210,19 @@ Return ONLY a valid JSON array of objects without markdown formatting:
 ]
 For coding questions, include:
 "codingDetails": {
-  "starterCode": { "python": "def solve(): pass", "javascript": "function solve() {}" },
-  "problemStatement": "Task description",
+  "starterCode": { "python": "def solve(): pass", "java": "class Solution {}", "javascript": "function solve() {}", "cpp": "// solution" },
+  "problemStatement": "Task description with constraints",
   "testCases": [{ "input": "sample", "expectedOutput": "result", "isHidden": false }]
 }
 For non-MCQ questions, leave options as [].`;
 
-        // 18-second timeout race to prevent hanging
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('AI generation timed out after 18s')), 18000)
-        );
-
-        const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
-        const text = result.response.text();
-        const parsed = parseAIJson(text);
+        const result = await generateText({
+          prompt,
+          maxTokens: 3500,
+          temperature: 0.6,
+          timeoutMs: 30000,
+        });
+        const parsed = parseAIJson(result.text);
 
         if (Array.isArray(parsed) && parsed.length > 0) {
           generatedQuestions = parsed.map((q, idx) => ({
@@ -286,13 +258,11 @@ For non-MCQ questions, leave options as [].`;
             hints: Array.isArray(q.hints) ? q.hints : [],
             marks: Number(q.marks) || (q.type === 'coding' ? 10 : q.type === 'conceptual' ? 5 : q.type.startsWith('mcq') ? (q.type === 'mcq_multi' ? 2 : 1) : 4),
           }));
-          break; // Exit loop on success
         }
       } catch (aiErr) {
-        console.warn(`[Practice] Model ${mName} encountered error: ${aiErr.message}`);
+        console.warn(`[Practice] AI generation encountered error: ${aiErr.message}`);
       }
     }
-  }
 
     // Fallback if AI was unavailable or parse failed
     if (!generatedQuestions || generatedQuestions.length === 0) {
@@ -384,16 +354,7 @@ exports.submitPractice = async (req, res, next) => {
     // Prepare questions for evaluation
     const questionsToEvaluate = session.questions;
 
-    // AI client for written answer evaluation
-    let aiModel = null;
-    if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
-      try {
-        const ai = getGenAI();
-        aiModel = ai.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
-      } catch (e) {
-        aiModel = null;
-      }
-    }
+    const aiEnabled = isAIConfigured();
 
     // Process each question
     for (let i = 0; i < questionsToEvaluate.length; i++) {
@@ -469,7 +430,7 @@ exports.submitPractice = async (req, res, next) => {
           awarded = 0;
           feedback = 'Answer is too brief to demonstrate conceptual understanding.';
           weakConceptsDetected.add(`${session.topic} comprehension`);
-        } else if (aiModel) {
+        } else if (aiEnabled) {
           try {
             const evalPrompt = `You are evaluating a student's answer on the topic "${session.topic}".
 Question: "${q.question}"
@@ -484,7 +445,7 @@ Evaluate strictly based on conceptual accuracy, completeness, and clarity.
 Return ONLY a valid JSON object matching this schema:
 {
   "marksAwarded": number (between 0 and ${qMaxMarks}),
-  "feedback": "constructive 2-3 sentence feedback",
+  "feedback": "constructive 2-3 sentence feedback explaining mistakes and correct concepts",
   "rubricScores": [
     { "criterion": "string", "awarded": number, "max": number, "comment": "string" }
   ],
@@ -492,8 +453,8 @@ Return ONLY a valid JSON object matching this schema:
   "improvementTips": ["tip1"]
 }`;
 
-            const evalResult = await aiModel.generateContent(evalPrompt);
-            const parsedEval = parseAIJson(evalResult.response.text());
+            const evalResult = await generateText({ prompt: evalPrompt, maxTokens: 1200, temperature: 0.3, timeoutMs: 25000 });
+            const parsedEval = parseAIJson(evalResult.text);
 
             awarded = Math.min(Math.max(Number(parsedEval.marksAwarded) || 0, 0), qMaxMarks);
             isCorrect = awarded >= (qMaxMarks * 0.7);

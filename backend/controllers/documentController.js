@@ -1,70 +1,27 @@
 /**
  * documentController.js
- * Handles handwritten notes / document upload, OCR, and analysis report generation.
- * Uses Gemini Vision API for image OCR and pdf-parse for PDF text extraction.
+ * Handles handwritten notes / document upload, text extraction, and analysis report generation.
+ * Uses Groq AI for text/syllabus analysis and pdf-parse for PDF text extraction.
  */
 
 const fs = require('fs');
 const path = require('path');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Document = require('../models/Document');
 const AnalysisReport = require('../models/AnalysisReport');
 const Syllabus = require('../models/Syllabus');
+const { isAIConfigured, generateText, parseAIJson } = require('../services/aiService');
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-const getGenAI = () => {
-  const rawKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!rawKey) throw new Error('GEMINI_API_KEY not configured');
-  return new GoogleGenerativeAI(rawKey);
-};
-
 /**
- * Run OCR on an image file using Gemini Vision.
- * Returns { text, confidence, notes }
+ * Image OCR fallback when vision API is not configured
  */
-const ocrImage = async (fileBuffer, mimeType) => {
-  const ai = getGenAI();
-  const model = ai.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
-
-  const imagePart = {
-    inlineData: {
-      data: fileBuffer.toString('base64'),
-      mimeType,
-    },
+const ocrImage = async () => {
+  return {
+    text: '',
+    confidence: 'failed',
+    notes: 'Image OCR requires a vision model. Please upload a PDF document for text extraction and AI analysis.',
   };
-
-  const prompt = `You are an expert OCR system specializing in handwritten academic notes.
-
-Please extract ALL text from this image of handwritten notes.
-
-Instructions:
-1. Extract every word you can read clearly.
-2. For unclear/unreadable sections, write [UNCLEAR] in place of the text.
-3. Preserve structure: headings, bullet points, diagrams labels, equations.
-4. Do NOT interpret or add information not in the image.
-5. After the extracted text, add a section: "OCR CONFIDENCE: [HIGH/MEDIUM/LOW]" based on overall readability.
-6. Add "OCR NOTES: " with brief notes on readability issues (or "None" if clear).
-
-Begin extraction:`;
-
-  const result = await model.generateContent([prompt, imagePart]);
-  const raw = result.response.text();
-
-  // Parse confidence and notes from response
-  const confMatch = raw.match(/OCR CONFIDENCE:\s*(HIGH|MEDIUM|LOW)/i);
-  const notesMatch = raw.match(/OCR NOTES:\s*(.+?)(?:\n|$)/i);
-
-  const confidence = confMatch ? confMatch[1].toLowerCase() : 'medium';
-  const notes = notesMatch ? notesMatch[1].trim() : '';
-
-  // Clean extracted text (remove the OCR meta lines)
-  const text = raw
-    .replace(/OCR CONFIDENCE:.*$/im, '')
-    .replace(/OCR NOTES:.*$/im, '')
-    .trim();
-
-  return { text, confidence, notes };
 };
 
 /**
@@ -181,13 +138,11 @@ exports.uploadDocument = async (req, res, next) => {
       ocrResult = await ocrImage(fileBuffer, mimetype);
     }
 
-    // Detect subject/topics using Gemini if OCR succeeded
+    // Detect subject/topics using Groq AI if OCR succeeded
     let detectedSubject = '';
     let detectedTopics = [];
-    if (ocrResult.text && ocrResult.confidence !== 'failed') {
+    if (ocrResult.text && ocrResult.confidence !== 'failed' && isAIConfigured()) {
       try {
-        const ai = getGenAI();
-        const model = ai.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
         const detectPrompt = `Based on the following extracted text from student notes, identify:
 1. The most likely academic subject (e.g., "Data Structures", "Physics", "Mathematics")
 2. Up to 8 specific topics covered
@@ -197,14 +152,10 @@ Return ONLY valid JSON (no markdown):
 
 Text:
 ${ocrResult.text.slice(0, 3000)}`;
-        const detectResult = await model.generateContent(detectPrompt);
-        const raw = detectResult.response.text().trim();
-        const jsonMatch = raw.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          detectedSubject = parsed.subject || '';
-          detectedTopics = Array.isArray(parsed.topics) ? parsed.topics : [];
-        }
+        const detectResult = await generateText({ prompt: detectPrompt, maxTokens: 400, temperature: 0.2, timeoutMs: 15000 });
+        const parsed = parseAIJson(detectResult.text);
+        detectedSubject = parsed.subject || '';
+        detectedTopics = Array.isArray(parsed.topics) ? parsed.topics : [];
       } catch (e) {
         console.warn('Topic detection failed:', e.message);
       }
@@ -320,8 +271,8 @@ exports.analyzeDocument = async (req, res, next) => {
       });
     }
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({ success: false, message: 'AI service not configured.', code: 'AI_NOT_CONFIGURED' });
+    if (!isAIConfigured()) {
+      return res.status(503).json({ success: false, message: 'AI service not configured. Please add GROQ_API_KEY.', code: 'AI_NOT_CONFIGURED' });
     }
 
     const { syllabusId } = req.body;
@@ -342,10 +293,6 @@ exports.analyzeDocument = async (req, res, next) => {
     report.syllabusName = syllabus ? `${syllabus.subject} — ${syllabus.degree} ${syllabus.branch} Sem ${syllabus.semester}` : '';
     report.hasSyllabus = !!syllabus;
     await report.save();
-
-    // Build analysis prompt
-    const ai = getGenAI();
-    const model = ai.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
 
     let syllabusContext = '';
     if (syllabus && syllabus.topics?.length > 0) {
@@ -400,14 +347,8 @@ Please analyze and return ONLY valid JSON (no markdown code blocks):
 
 ${!syllabus ? 'Note: No syllabus provided. Topic coverage comparison is not possible. Only analyze what is present in the notes.' : ''}`;
 
-    const result = await model.generateContent(prompt);
-    const rawResponse = result.response.text().trim();
-
-    // Parse JSON response
-    let analysis;
-    const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error('AI returned invalid format');
-    analysis = JSON.parse(jsonMatch[0]);
+    const result = await generateText({ prompt, maxTokens: 3000, temperature: 0.3, timeoutMs: 30000 });
+    const analysis = parseAIJson(result.text);
 
     // Update report
     report.topicCoverage = analysis.topicCoverage || [];

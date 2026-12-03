@@ -5,7 +5,7 @@ const Lesson = require('../models/Lesson');
 const { Assignment, Submission } = require('../models/Assignment');
 const Exam = require('../models/Exam');
 const Result = require('../models/Result');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { isAIConfigured, generateText } = require('../services/aiService');
 
 // @GET /api/courses/:courseId/certificate/eligibility
 exports.checkCertificateEligibility = async (req, res, next) => {
@@ -204,17 +204,17 @@ exports.generateCertificate = async (req, res, next) => {
     const branch = enrollment.academicInfo?.branch || req.user.branch || 'Computer Science & Engineering';
     const degree = enrollment.academicInfo?.degree || req.user.degree || 'Bachelor of Technology';
 
-    // Optional Gemini citation
+    // Optional AI honor citation
     let aiMessage = 'Demonstrated exemplary academic rigor, algorithm implementation, and consistent mastery of curriculum competencies.';
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (apiKey) {
+    if (isAIConfigured()) {
       try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
-        const resAi = await model.generateContent(
-          `Write an inspiring, prestigious 1-sentence academic honor citation for a student (${studentName}) graduating from "${course.title}" with a grade of ${grade}. Keep it under 25 words.`
-        );
-        const quote = resAi.response.text().trim().replace(/^"|"$/g, '');
+        const resAi = await generateText({
+          prompt: `Write an inspiring, prestigious 1-sentence academic honor citation for a student (${studentName}) graduating from "${course.title}" with a grade of ${grade}. Keep it under 25 words.`,
+          maxTokens: 100,
+          temperature: 0.6,
+          timeoutMs: 10000,
+        });
+        const quote = resAi.text.trim().replace(/^"|"$/g, '');
         if (quote) aiMessage = quote;
       } catch (_) {}
     }

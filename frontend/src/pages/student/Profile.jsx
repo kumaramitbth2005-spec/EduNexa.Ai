@@ -1,31 +1,40 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { userService } from '../../services';
 import {
-  User, Mail, Building, BookOpen, Layers, Lock,
-  Camera, Save, Shield, Globe, Moon, Sun, Check,
-  Trash2, X, UploadCloud, AlertCircle, Loader2
+  User, Lock, Camera, Save, Globe, Moon, Sun, Check,
+  Trash2, X, AlertCircle, Loader2, Pencil
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+const buildProfileState = (u) => ({
+  name: u?.name || '',
+  bio: u?.bio || '',
+  phone: u?.phone || '',
+  college: u?.college || '',
+  branch: u?.branch || '',
+  semester: u?.semester || 1,
+  degree: u?.degree || '',
+  educationLevel: u?.educationLevel || 'undergraduate',
+  learningGoals: u?.learningGoals || '',
+  availableStudyHoursPerDay: u?.availableStudyHoursPerDay || 2,
+  skills: Array.isArray(u?.skills) ? u.skills.join(', ') : (u?.skills || ''),
+});
 
 export default function Profile() {
   const { user, updateUser, darkMode, toggleDarkMode } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
+  const [isEditing, setIsEditing] = useState(false);
 
   // Profile form state
-  const [profileData, setProfileData] = useState({
-    name: user?.name || '',
-    bio: user?.bio || '',
-    phone: user?.phone || '',
-    college: user?.college || '',
-    branch: user?.branch || '',
-    semester: user?.semester || 1,
-    degree: user?.degree || '',
-    educationLevel: user?.educationLevel || 'undergraduate',
-    learningGoals: user?.learningGoals || '',
-    availableStudyHoursPerDay: user?.availableStudyHoursPerDay || 2,
-    skills: user?.skills?.join(', ') || '',
-  });
+  const [profileData, setProfileData] = useState(() => buildProfileState(user));
+
+  // Keep form synced with latest user data when not actively editing
+  useEffect(() => {
+    if (user && !isEditing) {
+      setProfileData(buildProfileState(user));
+    }
+  }, [user, isEditing]);
 
   // Password state
   const [passwordData, setPasswordData] = useState({
@@ -40,10 +49,37 @@ export default function Profile() {
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [avatarError, setAvatarError] = useState('');
 
+  const handleStartEdit = () => {
+    setProfileData(buildProfileState(user));
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setProfileData(buildProfileState(user));
+    setSelectedAvatarFile(null);
+    setAvatarPreview(null);
+    setAvatarError('');
+    setIsEditing(false);
+  };
+
   const handleProfileSubmit = async (e) => {
     e.preventDefault();
+    if (!isEditing) return;
+
     try {
       setSaving(true);
+      let latestUser = user;
+
+      // Upload pending avatar if selected during edit mode
+      if (selectedAvatarFile) {
+        const formData = new FormData();
+        formData.append('avatar', selectedAvatarFile);
+        const avatarRes = await userService.uploadAvatar(formData);
+        latestUser = avatarRes.data.user;
+        setSelectedAvatarFile(null);
+        setAvatarPreview(null);
+      }
+
       const payload = {
         ...profileData,
         skills: profileData.skills
@@ -51,7 +87,10 @@ export default function Profile() {
           : [],
       };
       const res = await userService.updateProfile(payload);
-      updateUser(res.data.user);
+      const updated = res.data?.user || latestUser;
+      updateUser(updated);
+      setProfileData(buildProfileState(updated));
+      setIsEditing(false);
       toast.success('Profile updated successfully!');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to update profile');
@@ -178,7 +217,7 @@ export default function Profile() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 gap-4">
+      <div className="flex border-b border-gray-200 dark:border-gray-800 gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
         <button
           onClick={() => setActiveTab('profile')}
           className={`pb-3 text-sm font-semibold transition-all border-b-2 flex items-center gap-2 ${
@@ -220,8 +259,8 @@ export default function Profile() {
           {/* Avatar Header & Management */}
           <div className="pb-6 border-b border-gray-100 dark:border-gray-800 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-5">
-                <div className="relative">
+              <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+                <div className="relative flex-shrink-0 w-20 h-20">
                   {/* Display preview if selecting, otherwise user.avatar, otherwise initials */}
                   {avatarPreview ? (
                     <img
@@ -242,7 +281,7 @@ export default function Profile() {
                   )}
                   <label
                     title="Change profile picture"
-                    className="absolute bottom-0 right-0 p-1.5 rounded-full bg-primary-600 text-white cursor-pointer hover:bg-primary-700 shadow-md transition-transform hover:scale-110"
+                    className="absolute bottom-0 right-0 p-1.5 rounded-full bg-primary-600 text-white cursor-pointer hover:bg-primary-700 shadow-md transition-transform hover:scale-110 z-10"
                   >
                     <Camera className="w-4 h-4" />
                     <input
@@ -250,20 +289,25 @@ export default function Profile() {
                       accept=".jpg,.jpeg,.png,.webp"
                       onChange={handleAvatarFileSelect}
                       className="hidden"
-                      disabled={avatarUploading}
+                      disabled={avatarUploading || saving}
                     />
                   </label>
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                    {user?.name}
+                <div className="min-w-0">
+                  <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center flex-wrap gap-2">
+                    <span className="truncate">{user?.name}</span>
                     {avatarPreview && (
                       <span className="text-xs bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-2 py-0.5 rounded-full font-medium">
                         Preview Mode
                       </span>
                     )}
+                    {isEditing && !avatarPreview && (
+                      <span className="text-xs bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300 px-2 py-0.5 rounded-full font-medium">
+                        Editing
+                      </span>
+                    )}
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{user?.role} Account • {user?.email}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 capitalize break-all sm:break-normal">{user?.role} Account • {user?.email}</p>
                   <p className="text-[11px] text-gray-400 mt-1">Supports JPG, PNG, WebP (Max 5MB)</p>
                 </div>
               </div>
@@ -300,7 +344,7 @@ export default function Profile() {
                       )}
                     </button>
                   </>
-                ) : user?.avatar ? (
+                ) : isEditing && user?.avatar ? (
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
@@ -337,7 +381,8 @@ export default function Profile() {
                   type="text"
                   value={profileData.name}
                   onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                   required
                 />
               </div>
@@ -349,7 +394,8 @@ export default function Profile() {
                   value={profileData.phone}
                   onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
                   placeholder="+91 98765 43210"
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 />
               </div>
             </div>
@@ -361,18 +407,20 @@ export default function Profile() {
                 value={profileData.bio}
                 onChange={(e) => setProfileData({ ...profileData, bio: e.target.value })}
                 placeholder="Aspiring software engineer passionate about algorithms and full-stack systems..."
-                className="input"
+                disabled={!isEditing}
+                className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="label">College / Institute</label>
                 <input
                   type="text"
                   value={profileData.college}
                   onChange={(e) => setProfileData({ ...profileData, college: e.target.value })}
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 />
               </div>
 
@@ -383,7 +431,8 @@ export default function Profile() {
                   value={profileData.degree}
                   onChange={(e) => setProfileData({ ...profileData, degree: e.target.value })}
                   placeholder="e.g. B.Tech, BCA"
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 />
               </div>
 
@@ -394,7 +443,8 @@ export default function Profile() {
                   value={profileData.branch}
                   onChange={(e) => setProfileData({ ...profileData, branch: e.target.value })}
                   placeholder="e.g. CSE, IT"
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 />
               </div>
 
@@ -403,7 +453,8 @@ export default function Profile() {
                 <select
                   value={profileData.semester}
                   onChange={(e) => setProfileData({ ...profileData, semester: Number(e.target.value) })}
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 >
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
                     <option key={s} value={s}>Semester {s}</option>
@@ -418,7 +469,8 @@ export default function Profile() {
                 <select
                   value={profileData.educationLevel}
                   onChange={(e) => setProfileData({ ...profileData, educationLevel: e.target.value })}
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 >
                   <option value="school">School / Higher Secondary</option>
                   <option value="undergraduate">Undergraduate (College / University)</option>
@@ -436,7 +488,8 @@ export default function Profile() {
                   step="0.5"
                   value={profileData.availableStudyHoursPerDay}
                   onChange={(e) => setProfileData({ ...profileData, availableStudyHoursPerDay: Number(e.target.value) })}
-                  className="input"
+                  disabled={!isEditing}
+                  className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
                 />
               </div>
             </div>
@@ -448,7 +501,8 @@ export default function Profile() {
                 value={profileData.learningGoals}
                 onChange={(e) => setProfileData({ ...profileData, learningGoals: e.target.value })}
                 placeholder="e.g. Prepare for GATE, Master Full Stack Development, Crack FAANG Interviews"
-                className="input"
+                disabled={!isEditing}
+                className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
               />
             </div>
 
@@ -459,18 +513,54 @@ export default function Profile() {
                 value={profileData.skills}
                 onChange={(e) => setProfileData({ ...profileData, skills: e.target.value })}
                 placeholder="Python, React, Data Structures, Machine Learning"
-                className="input"
+                disabled={!isEditing}
+                className="input disabled:bg-gray-50 dark:disabled:bg-gray-800/50 disabled:text-gray-700 dark:disabled:text-gray-300 disabled:cursor-default"
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn-primary flex items-center gap-2 text-sm px-6 py-2.5 mt-4"
-            >
-              <Save className="w-4 h-4" />
-              {saving ? 'Saving...' : 'Save Profile'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              {!isEditing ? (
+                <>
+                  <button
+                    type="submit"
+                    disabled
+                    title="Click Edit Profile to make changes"
+                    className="btn-primary flex items-center justify-center gap-2 text-sm px-6 py-2.5 w-full sm:w-auto"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartEdit}
+                    className="btn-secondary flex items-center justify-center gap-2 text-sm px-6 py-2.5 border-primary-200 dark:border-primary-800 text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950/50 w-full sm:w-auto"
+                  >
+                    <Pencil className="w-4 h-4" />
+                    <span>Edit Profile</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="btn-primary flex items-center justify-center gap-2 text-sm px-6 py-2.5 w-full sm:w-auto"
+                  >
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>{saving ? 'Saving Changes...' : 'Save Changes'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    disabled={saving}
+                    className="btn-secondary flex items-center justify-center gap-2 text-sm px-5 py-2.5 w-full sm:w-auto"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Cancel</span>
+                  </button>
+                </>
+              )}
+            </div>
           </form>
         </div>
       )}
@@ -549,7 +639,7 @@ export default function Profile() {
               <h4 className="text-sm font-semibold text-gray-900 dark:text-white">Preferred AI Language</h4>
               <p className="text-xs text-gray-500">Default language for AI explanations</p>
             </div>
-            <span className="text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-950 px-3 py-1 rounded-full border border-primary-200">
+            <span className="text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-950 px-3 py-1 rounded-full border border-primary-200 flex-shrink-0">
               English & Hindi Supported
             </span>
           </div>

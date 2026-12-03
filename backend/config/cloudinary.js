@@ -8,37 +8,34 @@ const materialDir = path.join(__dirname, '../uploads/materials');
 if (!fs.existsSync(avatarDir)) fs.mkdirSync(avatarDir, { recursive: true });
 if (!fs.existsSync(materialDir)) fs.mkdirSync(materialDir, { recursive: true });
 
-// Check if Cloudinary is configured
+const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+const apiKey = (process.env.CLOUDINARY_API_KEY || '').trim();
+const apiSecret = (process.env.CLOUDINARY_API_SECRET || '').trim();
+
+// Check if Cloudinary is configured with non-placeholder values
 const isCloudinaryConfigured = Boolean(
-  process.env.CLOUDINARY_CLOUD_NAME &&
-  process.env.CLOUDINARY_API_KEY &&
-  process.env.CLOUDINARY_API_SECRET &&
-  !process.env.CLOUDINARY_CLOUD_NAME.includes('your_')
+  cloudName &&
+  apiKey &&
+  apiSecret &&
+  !cloudName.includes('your_') &&
+  !apiKey.includes('your_') &&
+  !apiSecret.includes('your_')
 );
 
 let cloudinary = null;
-let profileStorage = null;
 let materialStorage = null;
 
 if (isCloudinaryConfigured) {
   try {
     cloudinary = require('cloudinary').v2;
     cloudinary.config({
-      cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-      api_key: process.env.CLOUDINARY_API_KEY,
-      api_secret: process.env.CLOUDINARY_API_SECRET,
+      cloud_name: cloudName,
+      api_key: apiKey,
+      api_secret: apiSecret,
+      secure: true,
     });
 
     const { CloudinaryStorage } = require('multer-storage-cloudinary');
-
-    profileStorage = new CloudinaryStorage({
-      cloudinary,
-      params: {
-        folder: 'edunexa/profiles',
-        allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
-        transformation: [{ width: 400, height: 400, crop: 'fill' }],
-      },
-    });
 
     materialStorage = new CloudinaryStorage({
       cloudinary,
@@ -55,18 +52,6 @@ if (isCloudinaryConfigured) {
   }
 }
 
-// Fallback to disk storage when Cloudinary is not available or fails
-if (!profileStorage) {
-  profileStorage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, avatarDir),
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-      const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-      cb(null, `avatar-${req.user ? req.user.id : 'user'}-${uniqueSuffix}${ext}`);
-    },
-  });
-}
-
 if (!materialStorage) {
   materialStorage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, materialDir),
@@ -78,18 +63,48 @@ if (!materialStorage) {
   });
 }
 
+// Use memory storage for profile avatars so uploadAvatar can validate,
+// upload to Cloudinary with explicit error handling, or fall back to local disk cleanly.
 const uploadProfile = multer({
-  storage: profileStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   fileFilter: (req, file, cb) => {
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (allowed.includes(file.mimetype.toLowerCase())) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid image type. Only JPG, PNG, and WebP are allowed.'), false);
+      cb(new Error('Invalid image type. Only JPG, JPEG, PNG, and WebP are allowed.'), false);
     }
   },
 });
+
+const uploadAvatarBufferToCloudinary = (buffer) =>
+  new Promise((resolve, reject) => {
+    if (!cloudinary || !isCloudinaryConfigured) {
+      return reject(new Error('Cloudinary is not configured.'));
+    }
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'edunexa/profiles',
+        allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+        transformation: [{ width: 400, height: 400, crop: 'fill', gravity: 'face' }],
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      }
+    );
+    stream.end(buffer);
+  });
+
+const saveAvatarBufferToDisk = (buffer, originalname, userId) => {
+  const ext = path.extname(originalname || '').toLowerCase() || '.jpg';
+  const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
+  const filename = `avatar-${userId || 'user'}-${Date.now()}-${Math.round(Math.random() * 1e9)}${safeExt}`;
+  const fullPath = path.join(avatarDir, filename);
+  fs.writeFileSync(fullPath, buffer);
+  return filename;
+};
 
 const uploadMaterial = multer({
   storage: materialStorage,
@@ -114,4 +129,6 @@ module.exports = {
   isCloudinaryConfigured,
   uploadProfile,
   uploadMaterial,
+  uploadAvatarBufferToCloudinary,
+  saveAvatarBufferToDisk,
 };

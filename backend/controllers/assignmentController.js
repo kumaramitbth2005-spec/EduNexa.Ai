@@ -1,18 +1,11 @@
 const { Assignment, Submission } = require('../models/Assignment');
 const Course = require('../models/Course');
 const Enrollment = require('../models/Enrollment');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { isAIConfigured, generateText, parseAIJson } = require('../services/aiService');
 
-const CANDIDATE_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
-  'gemini-3.5-flash',
-];
-
-// Helper to evaluate submission using Gemini AI
+// Helper to evaluate submission using Groq AI
 const evaluateWithGemini = async (assignment, submissionContent, submissionCode, language) => {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
+  if (!isAIConfigured()) {
     // Deterministic rubric fallback if key is not configured
     return {
       marksObtained: Math.max(Math.round(assignment.totalMarks * 0.8), 7),
@@ -22,7 +15,6 @@ const evaluateWithGemini = async (assignment, submissionContent, submissionCode,
     };
   }
 
-  const genAI = new GoogleGenerativeAI(apiKey);
   const prompt = `You are a strict, fair, and pedagogically rigorous University Computer Science Professor evaluating a student assignment.
 
 ASSIGNMENT DETAILS:
@@ -55,34 +47,20 @@ Return ONLY a valid JSON object without markdown formatting:
   "improvements": ["<actionable optimization or code hygiene tip 1>", "<tip 2>"]
 }`;
 
-  for (const modelName of CANDIDATE_MODELS) {
-    try {
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        generationConfig: { maxOutputTokens: 1500, temperature: 0.3 },
-      });
-
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('AI evaluation timed out')), 20000)
-      );
-
-      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
-      let text = result.response.text().trim();
-      text = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
-
-      const parsed = JSON.parse(text);
-      if (typeof parsed.marksObtained === 'number') {
-        const clampedMarks = Math.min(Math.max(Math.round(parsed.marksObtained), 0), assignment.totalMarks);
-        return {
-          marksObtained: clampedMarks,
-          feedback: parsed.feedback || 'Well attempted assignment.',
-          missingConcepts: Array.isArray(parsed.missingConcepts) ? parsed.missingConcepts : [],
-          improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
-        };
-      }
-    } catch (err) {
-      console.warn(`[Assignment AI] Model ${modelName} failed:`, err.message);
+  try {
+    const result = await generateText({ prompt, maxTokens: 1500, temperature: 0.3, timeoutMs: 25000 });
+    const parsed = parseAIJson(result.text);
+    if (typeof parsed.marksObtained === 'number') {
+      const clampedMarks = Math.min(Math.max(Math.round(parsed.marksObtained), 0), assignment.totalMarks);
+      return {
+        marksObtained: clampedMarks,
+        feedback: parsed.feedback || 'Well attempted assignment.',
+        missingConcepts: Array.isArray(parsed.missingConcepts) ? parsed.missingConcepts : [],
+        improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
+      };
     }
+  } catch (err) {
+    console.warn('[Assignment AI] Evaluation failed:', err.message);
   }
 
   // Graceful fallback if AI call fails

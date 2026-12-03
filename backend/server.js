@@ -200,7 +200,8 @@ app.get('/api/health', (req, res) => {
     environment: process.env.NODE_ENV,
     database: dbStateMap[mongoose.connection.readyState] || 'unknown',
     databaseConnected: mongoose.connection.readyState === 1,
-    aiConfigured: !!process.env.GEMINI_API_KEY,
+    aiConfigured: !!(process.env.GROQ_API_KEY || '').trim(),
+    aiProvider: (process.env.AI_PROVIDER || 'groq').trim(),
     emailConfigured: !!process.env.EMAIL_USER,
     storageConfigured: !!process.env.CLOUDINARY_CLOUD_NAME,
   });
@@ -267,9 +268,10 @@ server.listen(PORT, () => {
     ? (process.env.EMAIL_USER ? '✅ Gmail SMTP' : '⚠️  Nodemailer selected but EMAIL_USER not set')
     : '⚠️  No email provider configured (set RESEND_API_KEY in Render)';
 
+  const aiModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
   console.log(`\n🚀 EduNexa Server running on port ${PORT}`);
   console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`🤖 AI (Gemini): ${process.env.GEMINI_API_KEY ? '✅ Configured' : '⚠️  Not configured'}`);
+  console.log(`🤖 AI (Groq - ${aiModel}): ${process.env.GROQ_API_KEY ? '✅ Configured' : '⚠️  Not configured (set GROQ_API_KEY)'}`);
   console.log(`📁 Cloudinary: ${process.env.CLOUDINARY_CLOUD_NAME ? '✅ Configured' : '⚠️  Not configured'}`);
   console.log(`📧 Email: ${emailStatus}\n`);
 });
