@@ -10,8 +10,9 @@
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
-const DEFAULT_PRIMARY_MODEL = 'llama-3.3-70b-versatile';
-const DEFAULT_FALLBACK_MODEL = 'llama-3.1-8b-instant';
+const DEFAULT_PRIMARY_MODEL = 'openai/gpt-oss-120b';
+const DEFAULT_FALLBACK_MODEL = 'qwen/qwen3.8-27b';
+const EXTRA_FALLBACK_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
 
 class AIServiceError extends Error {
   constructor(message, { status = 500, code = 'AI_GENERATION_FAILED' } = {}) {
@@ -165,10 +166,9 @@ const chatCompletion = async ({
     }
   }
 
-  const candidates = [primaryModel];
-  if (fallbackModel && fallbackModel !== primaryModel) {
-    candidates.push(fallbackModel);
-  }
+  const candidates = Array.from(
+    new Set([primaryModel, fallbackModel, ...EXTRA_FALLBACK_MODELS].filter(Boolean))
+  );
 
   let lastError = null;
   for (const model of candidates) {

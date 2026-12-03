@@ -268,7 +268,7 @@ server.listen(PORT, () => {
     ? (process.env.EMAIL_USER ? '✅ Gmail SMTP' : '⚠️  Nodemailer selected but EMAIL_USER not set')
     : '⚠️  No email provider configured (set RESEND_API_KEY in Render)';
 
-  const aiModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+  const aiModel = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
   console.log(`\n🚀 EduNexa Server running on port ${PORT}`);
   console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🤖 AI (Groq - ${aiModel}): ${process.env.GROQ_API_KEY ? '✅ Configured' : '⚠️  Not configured (set GROQ_API_KEY)'}`);
