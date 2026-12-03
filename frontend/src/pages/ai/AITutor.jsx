@@ -5,7 +5,8 @@ import remarkGfm from 'remark-gfm';
 import {
   Brain, Send, Mic, MicOff, Volume2, Plus, Trash2,
   Copy, Check, AlertCircle, Sparkles, MessageSquare, Bookmark,
-  RotateCcw, ArrowRight, Clock, ShieldAlert, Cpu, Pause, Play, Square
+  RotateCcw, ArrowRight, Clock, ShieldAlert, Cpu, Pause, Play, Square,
+  PanelLeft, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -70,11 +71,29 @@ export default function AITutor() {
   const [lastFailedMessage, setLastFailedMessage] = useState(null);
   const [lastResponseIncomplete, setLastResponseIncomplete] = useState(false);
   const [ttsState, setTtsState] = useState({ messageIndex: null, status: 'idle' });
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
 
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const isSubmittingRef = useRef(false);
   const ttsSessionRef = useRef(0);
+
+  // Close Recent Chats drawer on Escape and lock background scroll while open
+  useEffect(() => {
+    if (!historyDrawerOpen) {
+      document.body.style.overflow = '';
+      return;
+    }
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setHistoryDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [historyDrawerOpen]);
 
   useEffect(() => {
     loadConversations();
@@ -211,6 +230,7 @@ export default function AITutor() {
   const selectConversation = async (convId) => {
     try {
       stopSpeech();
+      setHistoryDrawerOpen(false);
       setCurrentConvId(convId);
       const res = await aiService.getConversation(convId);
       setMessages(res.data.conversation.messages || []);
@@ -224,6 +244,7 @@ export default function AITutor() {
 
   const handleNewConversation = () => {
     stopSpeech();
+    setHistoryDrawerOpen(false);
     setCurrentConvId(null);
     setMessages([]);
     setInput('');
@@ -348,78 +369,125 @@ export default function AITutor() {
     }
   };
 
-  return (
-    <div className="flex h-[calc(100vh-7rem)] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl">
-      {/* Sidebar: Conversation History */}
-      <div className="w-72 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-gray-50/60 dark:bg-gray-950/40">
-        <div className="p-4 border-b border-gray-200 dark:border-gray-800">
+  const renderSidebarContent = (isDrawer = false) => (
+    <>
+      <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleNewConversation}
+          className="btn-primary flex-1 text-xs py-2.5 flex items-center justify-center gap-2 shadow-sm font-semibold"
+        >
+          <Plus className="w-4 h-4" />
+          New Learning Chat
+        </button>
+        {isDrawer && (
           <button
-            onClick={handleNewConversation}
-            className="btn-primary w-full text-xs py-2.5 flex items-center justify-center gap-2 shadow-sm font-semibold"
+            type="button"
+            onClick={() => setHistoryDrawerOpen(false)}
+            className="p-2 rounded-xl text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors flex-shrink-0"
+            aria-label="Close Recent Chats"
           >
-            <Plus className="w-4 h-4" />
-            New Learning Chat
+            <X className="w-4 h-4" />
           </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-2 py-1">Recent Chats</p>
-          {conversations.length > 0 ? (
-            conversations.map((c) => (
-              <div
-                key={c._id}
-                onClick={() => selectConversation(c._id)}
-                className={`flex items-center justify-between p-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
-                  currentConvId === c._id
-                    ? 'bg-primary-100 dark:bg-primary-950 text-primary-700 dark:text-primary-300 font-semibold'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
-                }`}
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">{c.title || 'Academic Discussion'}</span>
-                </div>
-                <button
-                  onClick={(e) => handleDeleteConversation(e, c._id)}
-                  className="p-1 hover:text-red-500 rounded transition-colors"
-                  title="Delete chat"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-gray-400 text-center py-6">No previous conversations</p>
-          )}
-        </div>
+        )}
       </div>
 
+      <div className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-2 py-1">Recent Chats</p>
+        {conversations.length > 0 ? (
+          conversations.map((c) => (
+            <div
+              key={c._id}
+              onClick={() => selectConversation(c._id)}
+              className={`flex items-center justify-between p-2.5 rounded-xl text-xs font-medium cursor-pointer transition-colors ${
+                currentConvId === c._id
+                  ? 'bg-primary-100 dark:bg-primary-950 text-primary-700 dark:text-primary-300 font-semibold'
+                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0 truncate">
+                <MessageSquare className="w-3.5 h-3.5 flex-shrink-0" />
+                <span className="truncate">{c.title || 'Academic Discussion'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => handleDeleteConversation(e, c._id)}
+                className="p-1 hover:text-red-500 rounded transition-colors flex-shrink-0"
+                title="Delete chat"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))
+        ) : (
+          <p className="text-xs text-gray-400 text-center py-6">No previous conversations</p>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="relative flex w-full max-w-full min-w-0 h-[calc(100dvh-6.25rem)] sm:h-[calc(100dvh-7rem)] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl box-border">
+      {/* Mobile / Tablet Overlay Backdrop (<= 1024px) */}
+      {historyDrawerOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] min-[1025px]:hidden transition-opacity"
+          onClick={() => setHistoryDrawerOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Mobile / Tablet Slide-out Recent Chats Drawer (<= 1024px) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[80vw] max-w-[320px] flex flex-col bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 shadow-2xl transform transition-transform duration-300 ease-in-out min-[1025px]:hidden ${
+          historyDrawerOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+        }`}
+        aria-label="Recent Chats Drawer"
+      >
+        {renderSidebarContent(true)}
+      </aside>
+
+      {/* Desktop Sidebar (>= 1025px) */}
+      <aside className="hidden min-[1025px]:flex w-72 flex-shrink-0 border-r border-gray-200 dark:border-gray-800 flex-col bg-gray-50/60 dark:bg-gray-950/40">
+        {renderSidebarContent(false)}
+      </aside>
+
       {/* Main Chat Interface */}
-      <div className="flex-1 flex flex-col h-full bg-white dark:bg-gray-900">
+      <div className="flex-1 min-w-0 w-full flex flex-col h-full bg-white dark:bg-gray-900">
         {/* Top Header */}
-        <div className="p-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-white/70 dark:bg-gray-900/70 backdrop-blur-md">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-primary-500/20">
+        <div className="px-3 py-3 sm:p-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 bg-white/70 dark:bg-gray-900/70 backdrop-blur-md">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setHistoryDrawerOpen(true)}
+              className="min-[1025px]:hidden p-2 rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 transition-colors flex-shrink-0"
+              aria-label="Open Recent Chats"
+              title="Recent Chats"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-primary-500/20 flex-shrink-0">
               <Brain className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">EduNexa AI Tutor</h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800">
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white truncate">EduNexa AI Tutor</h3>
+                <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800 flex-shrink-0">
                   Beginner → Advanced
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-500 font-medium flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active (Gemini 3.5 Flash)
+              <p className="text-[11px] text-emerald-500 font-medium flex items-center gap-1 truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" /> Active (Groq AI)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500 font-medium">Language:</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            <span className="hidden sm:inline text-xs text-gray-500 font-medium">Language:</span>
             <button
+              type="button"
               onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
-              className="px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:border-primary-400 transition-colors"
+              className="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 hover:border-primary-400 transition-colors"
             >
               {language === 'en' ? 'English' : 'हिंदी (Hindi)'}
             </button>
@@ -504,13 +572,13 @@ export default function AITutor() {
                 )}
 
                 <div
-                  className={`max-w-[85%] rounded-2xl p-4 sm:p-5 text-sm relative group shadow-sm ${
+                  className={`min-w-0 max-w-[92%] sm:max-w-[85%] rounded-2xl p-4 sm:p-5 text-sm relative group shadow-sm ${
                     m.role === 'user'
                       ? 'bg-primary-600 text-white rounded-tr-none'
                       : 'bg-gray-50 dark:bg-gray-800/80 border border-gray-100 dark:border-gray-800 rounded-tl-none'
                   }`}
                 >
-                  <div className="prose dark:prose-invert max-w-none text-sm break-words leading-relaxed">
+                  <div className="prose dark:prose-invert max-w-none min-w-0 text-sm break-words leading-relaxed overflow-x-auto [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_table]:block [&_table]:overflow-x-auto [&_table]:max-w-full">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
                       {m.content}
                     </ReactMarkdown>
@@ -623,11 +691,11 @@ export default function AITutor() {
         </div>
 
         {/* Input Bar */}
-        <form onSubmit={(e) => handleSend(e)} className="p-3 border-t border-gray-200 dark:border-gray-800 flex items-center gap-2 bg-white dark:bg-gray-900">
+        <form onSubmit={(e) => handleSend(e)} className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 flex items-center gap-2 bg-white dark:bg-gray-900">
           <button
             type="button"
             onClick={toggleSpeech}
-            className={`p-2.5 rounded-xl border transition-colors ${
+            className={`p-2.5 rounded-xl border flex-shrink-0 transition-colors ${
               isListening
                 ? 'bg-red-500 text-white border-red-500 animate-pulse'
                 : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 border-gray-200 dark:border-gray-700'
@@ -646,7 +714,7 @@ export default function AITutor() {
                 ? 'अपना प्रश्न यहां पूछें (जैसे: डिक्सट्रा एल्गोरिदम कैसे काम करता है?)...'
                 : 'Ask any simple, intermediate, or advanced academic question...'
             }
-            className="input text-sm flex-1"
+            className="input text-sm flex-1 min-w-0"
             disabled={loading}
           />
 

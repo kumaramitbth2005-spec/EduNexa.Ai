@@ -67,6 +67,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
   // Global Search & Command Center state
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [mobileSearchExpanded, setMobileSearchExpanded] = useState(false);
   const [searchingApi, setSearchingApi] = useState(false);
   const [apiResults, setApiResults] = useState({ courses: [], materials: [], notes: [], dsa: [] });
   const [activeIndex, setActiveIndex] = useState(0);
@@ -89,6 +90,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifs(false);
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsSearchOpen(false);
+        setMobileSearchExpanded(false);
       }
     };
     document.addEventListener('mousedown', handler);
@@ -284,6 +286,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
 
       if (item.action === 'logout') {
         setIsSearchOpen(false);
+        setMobileSearchExpanded(false);
         if (window.confirm('Are you sure you want to log out of EduNexa?')) {
           logout();
         }
@@ -292,6 +295,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
 
       if (isGuest && item.lockedForGuest) {
         setIsSearchOpen(false);
+        setMobileSearchExpanded(false);
         openGuestUpgradeModal(item.label);
         return;
       }
@@ -299,6 +303,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
       recordRecentPage({ id: item.id, label: item.label, to: item.to, category: item.category });
       setRecentPages(getRecentPages());
       setIsSearchOpen(false);
+      setMobileSearchExpanded(false);
       setSearchQuery('');
       navigate(item.to);
     },
@@ -327,6 +332,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
   const handleInputKeyDown = (e) => {
     if (e.key === 'Escape') {
       setIsSearchOpen(false);
+      setMobileSearchExpanded(false);
       searchInputRef.current?.blur();
       return;
     }
@@ -344,22 +350,40 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
 
   return (
     <header
-      className={`bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-3 pr-4 flex items-center gap-3 sticky top-0 z-20 transition-all duration-300 ${
-        sidebarCollapsed ? 'pl-4 lg:pl-8' : 'pl-4'
+      className={`bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-2.5 sm:py-3 px-3 sm:pr-4 flex items-center gap-2 sm:gap-3 sticky top-0 z-20 transition-all duration-300 ${
+        sidebarCollapsed ? 'min-[1025px]:pl-8' : 'sm:pl-4'
       }`}
     >
-      {/* Mobile menu button */}
+      {/* Mobile/Tablet menu button */}
       <button
+        type="button"
         onClick={onMenuClick}
-        className="lg:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        className="min-[1025px]:hidden p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0"
         aria-label="Open navigation menu"
       >
         <Menu className="w-5 h-5" />
       </button>
 
+      {/* Mobile compact brand title (visible when search is collapsed) */}
+      {!mobileSearchExpanded && (
+        <span
+          onClick={() => navigate(isGuest ? '/explore' : '/dashboard')}
+          className="sm:hidden text-base font-bold bg-gradient-to-r from-primary-600 to-purple-600 bg-clip-text text-transparent truncate cursor-pointer"
+        >
+          EduNexa
+        </span>
+      )}
+
       {/* Global Smart Search & Command Center */}
-      <div className="relative flex-1 max-w-xl" ref={searchContainerRef}>
-        <form onSubmit={handleSearchSubmit}>
+      <div
+        className={`relative min-w-0 ${
+          mobileSearchExpanded
+            ? 'fixed inset-x-0 top-0 h-14 px-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 z-40 flex items-center gap-2 sm:static sm:h-auto sm:p-0 sm:bg-transparent sm:border-0 sm:flex-1 sm:max-w-xl'
+            : 'hidden sm:block sm:flex-1 sm:max-w-xl'
+        }`}
+        ref={searchContainerRef}
+      >
+        <form onSubmit={handleSearchSubmit} className="flex-1 min-w-0">
           <div className="relative flex items-center">
             <Search className="absolute left-3 w-4 h-4 text-gray-400 pointer-events-none" />
             <input
@@ -375,10 +399,10 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
                 if (!isSearchOpen) setIsSearchOpen(true);
               }}
               onKeyDown={handleInputKeyDown}
-              placeholder="Search courses, materials, or type a command (e.g. Open AI Tutor)..."
+              placeholder="Search courses, materials, or type a command..."
               aria-label="Global search and command center"
               aria-expanded={isSearchOpen}
-              className="w-full pl-9 pr-20 py-2 text-sm bg-gray-100 dark:bg-gray-800 border border-transparent focus:border-primary-400 dark:focus:border-primary-600 rounded-xl text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-primary-500/20 transition-all"
+              className="w-full min-w-0 pl-9 pr-9 sm:pr-16 py-2 text-sm bg-gray-100 dark:bg-gray-800 border border-transparent focus:border-primary-400 dark:focus:border-primary-600 rounded-xl text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-primary-500/20 transition-all"
             />
             {searchQuery ? (
               <button
@@ -387,7 +411,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
                   setSearchQuery('');
                   searchInputRef.current?.focus();
                 }}
-                className="absolute right-3 p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                className="absolute right-2.5 p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
@@ -400,9 +424,23 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
           </div>
         </form>
 
+        {mobileSearchExpanded && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchExpanded(false);
+              setIsSearchOpen(false);
+            }}
+            className="sm:hidden p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 flex-shrink-0"
+            aria-label="Close search"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+
         {/* Smart Search Dropdown */}
         {isSearchOpen && (
-          <div className="absolute left-0 right-0 top-full mt-2 card shadow-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 z-50 overflow-hidden animate-fade-in max-h-[75vh] flex flex-col">
+          <div className="fixed left-2 right-2 top-14 sm:absolute sm:left-0 sm:right-0 sm:top-full sm:mt-2 card shadow-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 z-50 overflow-hidden animate-fade-in max-h-[75dvh] flex flex-col">
             {/* Suggested Commands Strip (when empty) */}
             {!intent.raw && (
               <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40">
@@ -520,7 +558,22 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
         )}
       </div>
 
-      <div className="flex items-center gap-2 ml-auto">
+      <div className="flex items-center gap-1 sm:gap-2 ml-auto flex-shrink-0">
+        {/* Mobile expandable search trigger */}
+        <button
+          type="button"
+          onClick={() => {
+            setMobileSearchExpanded(true);
+            setIsSearchOpen(true);
+            setRecentPages(getRecentPages());
+            setTimeout(() => searchInputRef.current?.focus(), 20);
+          }}
+          className="sm:hidden p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          aria-label="Open search"
+        >
+          <Search className="w-5 h-5" />
+        </button>
+
         {/* Dark mode toggle */}
         <button
           onClick={toggleDarkMode}
@@ -545,7 +598,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
           </button>
 
           {showNotifs && (
-            <div className="absolute right-0 top-full mt-2 w-[calc(100vw-2rem)] sm:w-80 card shadow-xl z-50 animate-slide-up max-h-96 overflow-hidden flex flex-col">
+            <div className="fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 card shadow-xl z-50 animate-slide-up max-h-[75dvh] sm:max-h-96 overflow-hidden flex flex-col">
               <div className="flex items-center justify-between p-3 border-b border-gray-200 dark:border-gray-700">
                 <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Notifications</h3>
                 <div className="flex items-center gap-2">

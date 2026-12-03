@@ -327,7 +327,7 @@ export default function CourseAssessment() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 text-xs text-left border border-gray-200 dark:border-gray-700">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 text-xs text-left border border-gray-200 dark:border-gray-700">
             <div>
               <span className="text-gray-400">Total Questions:</span>
               <div className="font-bold text-gray-900 dark:text-white text-sm">50 MCQs</div>

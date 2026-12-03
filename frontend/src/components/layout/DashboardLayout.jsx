@@ -29,6 +29,16 @@ export default function DashboardLayout() {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  // Close mobile drawer on Escape key
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
   // Prevent background scrolling when mobile drawer is open
   useEffect(() => {
     if (mobileOpen) {
@@ -42,11 +52,11 @@ export default function DashboardLayout() {
   }, [mobileOpen]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
+    <div className="flex h-[100dvh] w-full max-w-full overflow-hidden bg-gray-50 dark:bg-gray-950">
       {/* Mobile/Tablet Drawer Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] min-[1025px]:hidden transition-opacity duration-300"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -54,8 +64,11 @@ export default function DashboardLayout() {
 
       {/* Mobile/Tablet Slide-out Drawer */}
       <aside
+        role={mobileOpen ? 'dialog' : undefined}
+        aria-modal={mobileOpen ? 'true' : undefined}
+        aria-label="Mobile navigation"
         className={`
-          fixed top-0 left-0 z-50 h-full w-64 transform transition-transform duration-300 ease-in-out lg:hidden
+          fixed top-0 left-0 z-50 h-full w-[82vw] max-w-[300px] transform transition-transform duration-300 ease-in-out min-[1025px]:hidden
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
@@ -63,7 +76,7 @@ export default function DashboardLayout() {
       </aside>
 
       {/* Desktop Collapsible Sidebar + Edge Toggle Button */}
-      <div className="relative hidden lg:flex h-full flex-shrink-0 z-30">
+      <div className="relative hidden min-[1025px]:flex h-full flex-shrink-0 z-30">
         <aside
           className={`h-full overflow-hidden transition-all duration-300 ease-in-out ${
             isCollapsed ? 'w-0' : 'w-64'
@@ -97,10 +110,10 @@ export default function DashboardLayout() {
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden transition-all duration-300 relative z-0">
+      <div className="flex flex-col flex-1 min-w-0 w-full overflow-hidden transition-all duration-300 relative z-0">
         <Topbar onMenuClick={() => setMobileOpen(true)} sidebarCollapsed={isCollapsed} />
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6 scrollbar-thin relative z-0">
-          <div className="max-w-7xl mx-auto animate-fade-in">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6 scrollbar-thin relative z-0">
+          <div className="max-w-7xl mx-auto min-w-0 animate-fade-in">
             <Outlet />
           </div>
         </main>

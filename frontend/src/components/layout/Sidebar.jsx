@@ -68,7 +68,12 @@ export default function Sidebar({ onClose }) {
             EduNexa
           </span>
         </div>
-        <button onClick={onClose} className="p-1 lg:hidden text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close navigation menu"
+          className="p-1.5 rounded-lg min-[1025px]:hidden text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+        >
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -92,7 +97,10 @@ export default function Sidebar({ onClose }) {
             <button
               key={item.to}
               type="button"
-              onClick={() => openGuestUpgradeModal(item.label)}
+              onClick={() => {
+                onClose?.();
+                openGuestUpgradeModal(item.label);
+              }}
               className="sidebar-link w-full justify-between opacity-75 hover:opacity-100"
             >
               <span className="flex items-center gap-3">
@@ -106,6 +114,7 @@ export default function Sidebar({ onClose }) {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={() => onClose?.()}
               className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
             >
               <item.icon className="w-4 h-4 flex-shrink-0" />
@@ -134,7 +143,11 @@ export default function Sidebar({ onClose }) {
           </>
         ) : (
           <>
-            <NavLink to="/dashboard/profile" className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}>
+            <NavLink
+              to="/dashboard/profile"
+              onClick={() => onClose?.()}
+              className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+            >
               <Settings className="w-4 h-4" />
               <span className="text-sm">Settings</span>
             </NavLink>

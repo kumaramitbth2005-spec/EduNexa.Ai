@@ -150,41 +150,72 @@ export default function TakeExam() {
   const totalQuestions = exam?.questions?.length || 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+    <div className="min-h-[100dvh] flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
       {/* Exam Header */}
-      <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-6 flex items-center justify-between sticky top-0 z-20">
-        <div>
-          <h2 className="font-bold text-base text-gray-900 dark:text-white line-clamp-1">{exam?.title}</h2>
-          <p className="text-xs text-gray-400">Total Marks: {exam?.totalMarks} pts • Questions: {totalQuestions}</p>
+      <header className="min-h-16 py-2 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20">
+        <div className="min-w-0">
+          <h2 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white line-clamp-1">{exam?.title}</h2>
+          <p className="text-[11px] sm:text-xs text-gray-400 truncate">Marks: {exam?.totalMarks} pts • Qs: {totalQuestions}</p>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
           {/* Timer Display */}
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-mono font-bold text-sm border ${
+          <div className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl font-mono font-bold text-xs sm:text-sm border ${
             timeLeft < 300
               ? 'bg-rose-50 text-rose-600 border-rose-300 dark:bg-rose-950/50 animate-pulse'
               : 'bg-primary-50 text-primary-600 border-primary-200 dark:bg-primary-950/50'
           }`}>
-            <Clock className="w-4 h-4" />
+            <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>{formatTime(timeLeft)}</span>
           </div>
 
           <button
             onClick={() => setShowSubmitModal(true)}
-            className="btn-primary text-xs px-4 py-2 flex items-center gap-1.5 shadow-md shadow-primary-500/25"
+            className="btn-primary text-xs px-3 sm:px-4 py-2 flex items-center gap-1.5 shadow-md shadow-primary-500/25"
           >
             <Send className="w-3.5 h-3.5" />
-            Submit Test
+            <span className="hidden xs:inline sm:inline">Submit</span>
+            <span className="hidden sm:inline">Test</span>
           </button>
         </div>
       </header>
 
+      {/* Mobile/Tablet Question Navigator Strip */}
+      <div className="min-[1025px]:hidden bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 flex-shrink-0 mr-1">
+          Qs ({answeredCount}/{totalQuestions}):
+        </span>
+        {exam?.questions?.map((q, idx) => {
+          const isAnswered = !!answers[q._id];
+          const isReview = markedForReview.has(q._id);
+          const isCurrent = currentIdx === idx;
+          return (
+            <button
+              key={q._id}
+              type="button"
+              onClick={() => setCurrentIdx(idx)}
+              className={`w-8 h-8 rounded-lg text-xs font-bold flex-shrink-0 flex items-center justify-center transition-all ${
+                isCurrent ? 'ring-2 ring-primary-500 ring-offset-1 ' : ''
+              }${
+                isReview
+                  ? 'bg-amber-400 text-white'
+                  : isAnswered
+                  ? 'bg-primary-600 text-white'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+              }`}
+            >
+              {idx + 1}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Main Exam Interface */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden min-w-0">
         {/* Left: Question Area */}
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-4xl mx-auto space-y-6">
+        <main className="flex-1 min-w-0 p-3 sm:p-6 md:p-8 overflow-y-auto max-w-4xl mx-auto space-y-6">
           {currentQ && (
-            <div className="card p-6 md:p-8 space-y-6">
+            <div className="card p-4 sm:p-6 md:p-8 space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
                 <span className="text-xs font-bold uppercase tracking-wider text-primary-600">
                   Question {currentIdx + 1} of {totalQuestions}
@@ -276,7 +307,7 @@ export default function TakeExam() {
         </main>
 
         {/* Right: Question Navigator Panel */}
-        <aside className="w-72 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 hidden lg:flex flex-col justify-between">
+        <aside className="w-72 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 hidden min-[1025px]:flex flex-col justify-between">
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">
               Question Navigator

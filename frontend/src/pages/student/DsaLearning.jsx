@@ -158,9 +158,9 @@ export default function DsaLearning() {
       </div>
 
       {/* Main Learning Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left Column: Topics in Current Module */}
-        <div className="lg:col-span-4 space-y-3">
+        <div className="lg:col-span-4 min-w-0 space-y-3">
           <div className="card p-4 space-y-3">
             <h3 className="font-bold text-sm text-gray-900 dark:text-white">
               {modules.find((m) => m.id === selectedModuleId)?.title || `Module ${selectedModuleId}`}
@@ -205,9 +205,9 @@ export default function DsaLearning() {
         </div>
 
         {/* Right Column: Deep-Dive Topic Viewer */}
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 min-w-0">
           {selectedTopic ? (
-            <div className="card p-6 md:p-8 space-y-8">
+            <div className="card p-4 sm:p-6 md:p-8 space-y-6 sm:space-y-8 min-w-0">
               {/* Topic Header & Status */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100 dark:border-gray-800">
                 <div>
@@ -333,9 +333,9 @@ export default function DsaLearning() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <h3 className="font-bold text-gray-900 dark:text-white text-base">5. Implementation Code</h3>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {/* Language Switcher */}
-                    <div className="flex rounded-lg bg-gray-100 dark:bg-gray-800 p-1 text-xs">
+                    <div className="flex flex-wrap rounded-lg bg-gray-100 dark:bg-gray-800 p-1 text-xs">
                       {[
                         { id: 'java', label: 'Java (Primary)' },
                         { id: 'cpp', label: 'C++' },

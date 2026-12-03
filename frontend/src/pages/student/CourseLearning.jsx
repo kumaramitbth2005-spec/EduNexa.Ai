@@ -179,9 +179,9 @@ export default function CourseLearning() {
   const isLessonCompleted = lessonData?.status?.isCompleted;
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-80px)] -m-4 md:-m-6 overflow-hidden">
+    <div className="flex flex-col min-[1025px]:flex-row min-h-[100dvh] min-[1025px]:h-[100dvh] w-full max-w-full overflow-x-hidden min-[1025px]:overflow-hidden bg-gray-50 dark:bg-gray-950">
       {/* ── Left Sidebar: 22 Module Curriculum Tree ── */}
-      <div className="w-full lg:w-80 border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col shrink-0">
+      <div className="w-full min-[1025px]:w-80 max-h-[42dvh] min-[1025px]:max-h-none border-b min-[1025px]:border-b-0 min-[1025px]:border-r border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col shrink-0 overflow-hidden">
         {/* Header */}
         <div className="p-4 border-b border-gray-200 dark:border-gray-800 space-y-2">
           <Link
@@ -470,7 +470,7 @@ export default function CourseLearning() {
       </div>
 
       {/* ── Ask AI Tutor Floating Widget ── */}
-      <div className="fixed bottom-6 right-6 z-40">
+      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40">
         {!showAITutor ? (
           <button
             onClick={() => setShowAITutor(true)}
@@ -480,7 +480,7 @@ export default function CourseLearning() {
             Ask AI Tutor on Topic
           </button>
         ) : (
-          <div className="w-80 sm:w-96 h-[460px] card flex flex-col shadow-2xl border-2 border-primary-500/40 animate-fade-in bg-white dark:bg-gray-900">
+          <div className="w-[calc(100vw-2rem)] sm:w-96 h-[min(460px,75dvh)] card flex flex-col shadow-2xl border-2 border-primary-500/40 animate-fade-in bg-white dark:bg-gray-900">
             {/* Header */}
             <div className="p-3 bg-gradient-to-r from-primary-600 to-purple-600 text-white rounded-t-xl flex items-center justify-between">
               <div className="flex items-center gap-2">

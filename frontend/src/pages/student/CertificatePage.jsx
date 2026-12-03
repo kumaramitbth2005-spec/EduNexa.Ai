@@ -190,7 +190,7 @@ export default function CertificatePage() {
             )}
 
             {/* Footer with Signatures & QR */}
-            <div className="grid grid-cols-3 items-end pt-8 border-t border-gray-200 dark:border-gray-800 text-left">
+            <div className="grid grid-cols-1 sm:grid-cols-3 items-center sm:items-end gap-6 sm:gap-4 pt-8 border-t border-gray-200 dark:border-gray-800 text-center sm:text-left">
               <div>
                 <div className="font-serif italic text-base text-gray-800 dark:text-gray-200 font-bold">
                   Dr. Rajesh Sharma
