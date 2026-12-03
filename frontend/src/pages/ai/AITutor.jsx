@@ -190,7 +190,7 @@ export default function AITutor() {
       let errMsg = err.response?.data?.message;
 
       if (code === 'AI_NOT_CONFIGURED' || status === 503) {
-        errMsg = 'Google Gemini AI is not configured on the backend. Please verify GEMINI_API_KEY.';
+        errMsg = errMsg || 'AI service is not configured on the backend. Please verify GROQ_API_KEY.';
       } else if (code === 'AI_RATE_LIMITED' || status === 429) {
         errMsg = 'The AI service is experiencing heavy traffic or daily rate limit. Please wait 30 seconds and retry.';
       } else if (code === 'AI_TIMEOUT' || status === 504 || err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
