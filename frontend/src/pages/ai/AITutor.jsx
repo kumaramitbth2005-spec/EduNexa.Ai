@@ -5,9 +5,57 @@ import remarkGfm from 'remark-gfm';
 import {
   Brain, Send, Mic, MicOff, Volume2, Plus, Trash2,
   Copy, Check, AlertCircle, Sparkles, MessageSquare, Bookmark,
-  RotateCcw, ArrowRight, Clock, ShieldAlert, Cpu
+  RotateCcw, ArrowRight, Clock, ShieldAlert, Cpu, Pause, Play, Square
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+// Strip markdown symbols so SpeechSynthesis reads natural prose without speaking "#" or "*"
+const prepareSpeechText = (markdown = '') => {
+  return String(markdown)
+    .replace(/```[\w-]*\n?/g, ' ')
+    .replace(/```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~>-]{1,3}/g, ' ')
+    .replace(/\|/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+// Split long responses into sentence-safe chunks (~180 chars) so browsers don't cut off speech
+const splitIntoSpeechChunks = (text, maxLen = 180) => {
+  if (!text) return [];
+  const sentences = text.split(/(?<=[.!?।])\s+/);
+  const chunks = [];
+  let current = '';
+
+  for (const s of sentences) {
+    if ((current + ' ' + s).trim().length <= maxLen) {
+      current = (current + ' ' + s).trim();
+    } else {
+      if (current) chunks.push(current);
+      if (s.length <= maxLen) {
+        current = s;
+      } else {
+        const words = s.split(/\s+/);
+        let sub = '';
+        for (const w of words) {
+          if ((sub + ' ' + w).trim().length <= maxLen) {
+            sub = (sub + ' ' + w).trim();
+          } else {
+            if (sub) chunks.push(sub);
+            sub = w;
+          }
+        }
+        current = sub;
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+};
 
 export default function AITutor() {
   const [conversations, setConversations] = useState([]);
@@ -21,14 +69,22 @@ export default function AITutor() {
   const [aiError, setAiError] = useState(null);
   const [lastFailedMessage, setLastFailedMessage] = useState(null);
   const [lastResponseIncomplete, setLastResponseIncomplete] = useState(false);
+  const [ttsState, setTtsState] = useState({ messageIndex: null, status: 'idle' });
 
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const isSubmittingRef = useRef(false);
+  const ttsSessionRef = useRef(0);
 
   useEffect(() => {
     loadConversations();
     setupSpeechRecognition();
+    return () => {
+      ttsSessionRef.current += 1;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -75,15 +131,74 @@ export default function AITutor() {
     }
   };
 
-  const speakText = (text) => {
+  const stopSpeech = () => {
+    ttsSessionRef.current += 1;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = language === 'hi' ? 'hi-IN' : 'en-US';
-      window.speechSynthesis.speak(utterance);
-    } else {
-      toast.error('Text-to-speech not supported on this browser');
     }
+    setTtsState({ messageIndex: null, status: 'stopped' });
+  };
+
+  const pauseSpeech = () => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.pause();
+    setTtsState((prev) => ({ ...prev, status: 'paused' }));
+  };
+
+  const resumeSpeech = () => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.resume();
+    setTtsState((prev) => ({ ...prev, status: 'playing' }));
+  };
+
+  const speakText = (text, messageIndex) => {
+    if (!('speechSynthesis' in window)) {
+      toast.error('Text-to-speech not supported on this browser');
+      setTtsState({ messageIndex: null, status: 'error' });
+      return;
+    }
+
+    // Stop any existing audio before starting new response
+    ttsSessionRef.current += 1;
+    const sessionId = ttsSessionRef.current;
+    window.speechSynthesis.cancel();
+
+    const cleanText = prepareSpeechText(text);
+    const chunks = splitIntoSpeechChunks(cleanText);
+    if (chunks.length === 0) {
+      setTtsState({ messageIndex: null, status: 'idle' });
+      return;
+    }
+
+    setTtsState({ messageIndex, status: 'playing' });
+
+    const speakChunk = (chunkIdx) => {
+      if (sessionId !== ttsSessionRef.current) return;
+      if (chunkIdx >= chunks.length) {
+        setTtsState({ messageIndex: null, status: 'completed' });
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+      utterance.lang = language === 'hi' ? 'hi-IN' : 'en-US';
+      utterance.rate = 1;
+
+      utterance.onend = () => {
+        if (sessionId !== ttsSessionRef.current) return;
+        speakChunk(chunkIdx + 1);
+      };
+
+      utterance.onerror = (event) => {
+        if (sessionId !== ttsSessionRef.current) return;
+        if (event.error === 'interrupted' || event.error === 'canceled') return;
+        setTtsState({ messageIndex: null, status: 'error' });
+        toast.error('Unable to play audio for this response.');
+      };
+
+      window.speechSynthesis.speak(utterance);
+    };
+
+    speakChunk(0);
   };
 
   const loadConversations = async () => {
@@ -95,6 +210,7 @@ export default function AITutor() {
 
   const selectConversation = async (convId) => {
     try {
+      stopSpeech();
       setCurrentConvId(convId);
       const res = await aiService.getConversation(convId);
       setMessages(res.data.conversation.messages || []);
@@ -107,6 +223,7 @@ export default function AITutor() {
   };
 
   const handleNewConversation = () => {
+    stopSpeech();
     setCurrentConvId(null);
     setMessages([]);
     setInput('');
@@ -400,23 +517,64 @@ export default function AITutor() {
                   </div>
 
                   {m.role === 'assistant' && (
-                    <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-gray-200/60 dark:border-gray-700/60 text-gray-400">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-gray-200/60 dark:border-gray-700/60 text-gray-400">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <button
+                          type="button"
                           onClick={() => copyToClipboard(m.content, idx)}
                           className="hover:text-primary-600 p-1.5 rounded-lg hover:bg-gray-200/50 dark:hover:bg-gray-700/50 transition-colors"
                           title="Copy answer"
                         >
                           {copiedIndex === idx ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
                         </button>
+
+                        {ttsState.messageIndex === idx && (ttsState.status === 'playing' || ttsState.status === 'paused') ? (
+                          <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-primary-50 dark:bg-primary-950/50 border border-primary-200 dark:border-primary-800/60">
+                            {ttsState.status === 'playing' ? (
+                              <button
+                                type="button"
+                                onClick={pauseSpeech}
+                                className="text-primary-600 dark:text-primary-400 hover:bg-primary-100 dark:hover:bg-primary-900/50 p-1 rounded-md transition-all"
+                                title="Pause Audio"
+                                aria-label="Pause Audio"
+                              >
+                                <Pause className="w-4 h-4" />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={resumeSpeech}
+                                className="text-primary-600 dark:text-primary-400 hover:bg-primary-100 dark:hover:bg-primary-900/50 p-1 rounded-md transition-all"
+                                title="Resume Audio"
+                                aria-label="Resume Audio"
+                              >
+                                <Play className="w-4 h-4 fill-current" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={stopSpeech}
+                              className="text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/60 p-1 rounded-md transition-all"
+                              title="Stop Audio"
+                              aria-label="Stop Audio"
+                            >
+                              <Square className="w-3.5 h-3.5 fill-current" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => speakText(m.content, idx)}
+                            className="hover:text-primary-600 p-1.5 rounded-lg hover:bg-gray-200/50 dark:hover:bg-gray-700/50 transition-colors"
+                            title="Play Audio"
+                            aria-label="Play Audio"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                        )}
+
                         <button
-                          onClick={() => speakText(m.content)}
-                          className="hover:text-primary-600 p-1.5 rounded-lg hover:bg-gray-200/50 dark:hover:bg-gray-700/50 transition-colors"
-                          title="Read aloud"
-                        >
-                          <Volume2 className="w-4 h-4" />
-                        </button>
-                        <button
+                          type="button"
                           onClick={() => saveToNotes(m.content, idx)}
                           className="hover:text-primary-600 p-1.5 rounded-lg hover:bg-gray-200/50 dark:hover:bg-gray-700/50 transition-colors flex items-center gap-1 text-xs"
                           title="Save to Notes"
