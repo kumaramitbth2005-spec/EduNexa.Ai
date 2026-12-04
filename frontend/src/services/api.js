@@ -6,8 +6,56 @@ const api = axios.create({
   timeout: 60000, // 60s to accommodate cloud cold starts (e.g. Render free tier)
 });
 
-// Attach token
+// Lightweight GET cache & in-flight deduplication for fast repeat navigation
+const GET_CACHE_TTL_MS = 20000;
+const getCache = new Map();
+const inFlightGets = new Map();
+
+const getCacheKey = (url, params) => `${url}?${JSON.stringify(params || {})}`;
+const isCacheableGet = (config) => {
+  const method = (config.method || 'get').toLowerCase();
+  if (method !== 'get') return false;
+  if (config.responseType === 'blob') return false;
+  const u = config.url || '';
+  if (u.includes('/auth/') || u.includes('/download') || u.includes('/notifications')) return false;
+  return true;
+};
+
+// Warm up backend silently once on app startup
+fetch(`${api.defaults.baseURL}/health`).catch(() => {});
+
+// Wrap api.get for instant cache hits & in-flight deduplication
+const rawGet = api.get.bind(api);
+api.get = (url, config = {}) => {
+  if (!isCacheableGet({ ...config, method: 'get', url }) || config.bypassCache) {
+    return rawGet(url, config);
+  }
+  const key = getCacheKey(url, config.params);
+  const cached = getCache.get(key);
+  if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+    return Promise.resolve(cached.res);
+  }
+  if (inFlightGets.has(key)) {
+    return inFlightGets.get(key);
+  }
+  const reqPromise = rawGet(url, config)
+    .then((res) => {
+      getCache.set(key, { ts: Date.now(), res });
+      return res;
+    })
+    .finally(() => {
+      inFlightGets.delete(key);
+    });
+  inFlightGets.set(key, reqPromise);
+  return reqPromise;
+};
+
+// Attach token & clear GET cache on any mutation so data stays fresh
 api.interceptors.request.use((config) => {
+  const method = (config.method || 'get').toLowerCase();
+  if (method !== 'get') {
+    getCache.clear();
+  }
   const token = localStorage.getItem('edunexa_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;

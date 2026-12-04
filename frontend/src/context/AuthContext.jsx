@@ -21,10 +21,21 @@ export const AuthProvider = ({ children }) => {
       if (savedDark) document.documentElement.classList.add('dark');
 
       if (token && savedUser) {
+        let parsed = null;
         try {
-          const parsed = JSON.parse(savedUser);
+          parsed = JSON.parse(savedUser);
           setUser(parsed);
+          // Unblock UI immediately using cached session; verify in background
+          setLoading(false);
+        } catch {
+          localStorage.removeItem('edunexa_token');
+          localStorage.removeItem('edunexa_user');
+          setUser(null);
+          setLoading(false);
+          return;
+        }
 
+        try {
           if (parsed?.isGuest || parsed?.role === 'guest') {
             const { data } = await authService.getGuestMe();
             if (data?.isGuest && data?.user) {
@@ -46,13 +57,17 @@ export const AuthProvider = ({ children }) => {
               setUser(null);
             }
           }
-        } catch {
-          localStorage.removeItem('edunexa_token');
-          localStorage.removeItem('edunexa_user');
-          setUser(null);
+        } catch (err) {
+          // Only clear session if backend explicitly rejected token (401/403)
+          if (err?.response?.status === 401 || err?.response?.status === 403) {
+            localStorage.removeItem('edunexa_token');
+            localStorage.removeItem('edunexa_user');
+            setUser(null);
+          }
         }
+      } else {
+        setLoading(false);
       }
-      setLoading(false);
     };
     initAuth();
   }, []);

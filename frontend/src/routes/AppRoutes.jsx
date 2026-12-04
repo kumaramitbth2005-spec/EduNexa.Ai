@@ -4,66 +4,52 @@ import { useAuth } from '../context/AuthContext';
 import LoadingScreen from '../components/common/LoadingScreen';
 import DashboardLayout from '../components/layout/DashboardLayout';
 
-// Lazy-loaded pages
-const Landing = lazy(() => import('../pages/Landing'));
-const Login = lazy(() => import('../pages/auth/Login'));
-const Register = lazy(() => import('../pages/auth/Register'));
+// Eagerly imported core navigation pages for instant 0ms switching
+import Landing from '../pages/Landing';
+import Login from '../pages/auth/Login';
+import Register from '../pages/auth/Register';
+import GuestExplore from '../pages/guest/GuestExplore';
+import StudentDashboard from '../pages/student/Dashboard';
+import CoursesPage from '../pages/student/Courses';
+import CourseDetail from '../pages/student/CourseDetail';
+import MyLearning from '../pages/student/MyLearning';
+import MaterialsPage from '../pages/student/Materials';
+import ProfilePage from '../pages/student/Profile';
+import SubjectNotes from '../pages/student/SubjectNotes';
+import DsaLearning from '../pages/student/DsaLearning';
+import PracticeDashboard from '../pages/practice/PracticeDashboard';
+import AITutor from '../pages/ai/AITutor';
+import DocumentUpload from '../pages/ai/DocumentUpload';
+import SavedNotes from '../pages/ai/SavedNotes';
+import StudyPlannerDB from '../pages/ai/StudyPlannerDB';
+import QuestionGenerator from '../pages/ai/QuestionGenerator';
+import ExamsPage from '../pages/exam/ExamsPage';
+import CommunityPage from '../pages/community/CommunityPage';
+import CareerPage from '../pages/career/CareerPage';
+
+// Lazy-loaded secondary / specialized pages
 const ForgotPassword = lazy(() => import('../pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('../pages/auth/ResetPassword'));
-const GuestExplore = lazy(() => import('../pages/guest/GuestExplore'));
-
-// Student
-const StudentDashboard = lazy(() => import('../pages/student/Dashboard'));
-const CoursesPage = lazy(() => import('../pages/student/Courses'));
-const CourseDetail = lazy(() => import('../pages/student/CourseDetail'));
 const CourseEnrollmentForm = lazy(() => import('../pages/student/CourseEnrollmentForm'));
 const CourseLearning = lazy(() => import('../pages/student/CourseLearning'));
 const CourseAssignments = lazy(() => import('../pages/student/CourseAssignments'));
 const CourseAssessment = lazy(() => import('../pages/student/CourseAssessment'));
 const CertificatePage = lazy(() => import('../pages/student/CertificatePage'));
-const MyLearning = lazy(() => import('../pages/student/MyLearning'));
 const VerifyCertificate = lazy(() => import('../pages/student/VerifyCertificate'));
-const MaterialsPage = lazy(() => import('../pages/student/Materials'));
-const ProfilePage = lazy(() => import('../pages/student/Profile'));
-const SubjectNotes = lazy(() => import('../pages/student/SubjectNotes'));
-const DsaLearning = lazy(() => import('../pages/student/DsaLearning'));
-
-// Practice & Mastery
-const PracticeDashboard = lazy(() => import('../pages/practice/PracticeDashboard'));
 const PracticeSession = lazy(() => import('../pages/practice/PracticeSession'));
 const PracticeReport = lazy(() => import('../pages/practice/PracticeReport'));
-
-// AI
-const AITutor = lazy(() => import('../pages/ai/AITutor'));
 const PDFSummarizer = lazy(() => import('../pages/ai/PDFSummarizer'));
-const QuestionGenerator = lazy(() => import('../pages/ai/QuestionGenerator'));
 const StudyPlanner = lazy(() => import('../pages/ai/StudyPlanner'));
-const DocumentUpload = lazy(() => import('../pages/ai/DocumentUpload'));
-const SavedNotes = lazy(() => import('../pages/ai/SavedNotes'));
-const StudyPlannerDB = lazy(() => import('../pages/ai/StudyPlannerDB'));
-
-// Exam
-const ExamsPage = lazy(() => import('../pages/exam/ExamsPage'));
 const TakeExam = lazy(() => import('../pages/exam/TakeExam'));
 const ExamResult = lazy(() => import('../pages/exam/ExamResult'));
 const ExamHistory = lazy(() => import('../pages/exam/ExamHistory'));
-
-// Community
-const CommunityPage = lazy(() => import('../pages/community/CommunityPage'));
 const PostDetail = lazy(() => import('../pages/community/PostDetail'));
 const CreatePost = lazy(() => import('../pages/community/CreatePost'));
-
-// Career
-const CareerPage = lazy(() => import('../pages/career/CareerPage'));
-
-// Teacher
 const TeacherDashboard = lazy(() => import('../pages/teacher/TeacherDashboard'));
 const ManageCourses = lazy(() => import('../pages/teacher/ManageCourses'));
 const CourseEditor = lazy(() => import('../pages/teacher/CourseEditor'));
 const ManageExams = lazy(() => import('../pages/teacher/ManageExams'));
 const ExamEditor = lazy(() => import('../pages/teacher/ExamEditor'));
-
-// Admin
 const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard'));
 const UserManagement = lazy(() => import('../pages/admin/UserManagement'));
 
