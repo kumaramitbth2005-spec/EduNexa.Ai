@@ -6,6 +6,7 @@ const Result = require('../models/Result');
 const {
   cloudinary,
   isCloudinaryConfigured,
+  getCloudinaryStatus,
   uploadAvatarBufferToCloudinary,
   saveAvatarBufferToDisk,
 } = require('../config/cloudinary');
@@ -48,28 +49,28 @@ exports.uploadAvatar = async (req, res, next) => {
     }
 
     let avatarUrl = '';
+    const cloudStatus = getCloudinaryStatus();
+
+    if (cloudStatus.invalidCloudName) {
+      console.warn(
+        `[Avatar Upload] Invalid CLOUDINARY_CLOUD_NAME ("${cloudStatus.cloudName}"). Falling back to server disk storage. Set CLOUDINARY_CLOUD_NAME to your exact lowercase Cloud Name from Cloudinary Dashboard.`
+      );
+    }
 
     if (isCloudinaryConfigured) {
       try {
         const result = await uploadAvatarBufferToCloudinary(req.file.buffer);
         avatarUrl = result.secure_url || result.url;
       } catch (cloudErr) {
-        const msg = cloudErr?.message || 'Cloudinary upload failed';
-        console.error('[Avatar Upload] Cloudinary error:', msg);
-        if (msg.toLowerCase().includes('cloud_name')) {
-          return res.status(400).json({
-            success: false,
-            message: `Invalid Cloudinary configuration (${msg}). Please set CLOUDINARY_CLOUD_NAME to your exact lowercase Cloud Name from the Cloudinary Dashboard.`,
-          });
-        }
-        return res.status(502).json({
-          success: false,
-          message: `Failed to upload profile picture to Cloudinary: ${msg}`,
-        });
+        console.warn('[Avatar Upload] Cloudinary upload failed, falling back to server disk:', cloudErr?.message);
       }
-    } else {
+    }
+
+    if (!avatarUrl) {
       const filename = saveAvatarBufferToDisk(req.file.buffer, req.file.originalname, req.user.id);
-      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+      const protocol = forwardedProto || req.protocol || 'https';
+      const baseUrl = `${protocol}://${req.get('host')}`;
       avatarUrl = `${baseUrl}/uploads/avatars/${filename}`;
     }
 
@@ -93,6 +94,9 @@ exports.uploadAvatar = async (req, res, next) => {
       { avatar: avatarUrl },
       { new: true }
     );
+    if (!updatedUser) {
+      return res.status(500).json({ success: false, message: 'Failed to update user profile record in database.' });
+    }
 
     res.status(200).json({ success: true, user: updatedUser, avatarUrl });
   } catch (error) {

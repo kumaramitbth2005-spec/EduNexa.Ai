@@ -1,8 +1,20 @@
 const express = require('express');
 const router = express.Router();
 const { protect, authorize } = require('../middleware/auth');
-const { getPosts, getPost, createPost, updatePost, deletePost, votePost, addComment, reportPost } = require('../controllers/communityController');
+const { uploadCommunityFiles } = require('../config/cloudinary');
+const {
+  getPosts,
+  getPost,
+  createPost,
+  updatePost,
+  deletePost,
+  votePost,
+  addComment,
+  reportPost,
+  uploadAttachments,
+} = require('../controllers/communityController');
 
+router.post('/upload', protect, uploadCommunityFiles.array('files', 5), uploadAttachments);
 router.get('/posts', protect, getPosts);
 router.get('/posts/:id', protect, getPost);
 router.post('/posts', protect, createPost);

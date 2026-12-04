@@ -31,9 +31,12 @@ export default function VerifyCertificate() {
       setSearched(true);
       const res = await certificateService.verifyCertificate(trimmed);
       setCertData(res.data.certificate);
+      if (res.data.status === 'REVOKED' || res.data.certificate?.isRevoked) {
+        setError('REVOKED CERTIFICATE');
+      }
     } catch (err) {
       setCertData(null);
-      setError(err.response?.data?.message || 'Certificate ID could not be verified in the EduNexa Academic Ledger.');
+      setError(err.response?.data?.message || 'CERTIFICATE NOT FOUND');
     } finally {
       setLoading(false);
     }
@@ -95,18 +98,32 @@ export default function VerifyCertificate() {
           </div>
         )}
 
-        {/* ── Verified Certificate Card ── */}
+        {/* ── Verified / Revoked Certificate Card ── */}
         {!loading && certData && (
-          <div className="card p-8 border-2 border-emerald-500/30 shadow-2xl space-y-6 bg-gradient-to-br from-emerald-50/20 via-white to-emerald-50/10 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 animate-fade-in">
+          <div className={`card p-6 sm:p-8 border-2 shadow-2xl space-y-6 animate-fade-in ${
+            certData.isRevoked
+              ? 'border-rose-500/40 bg-gradient-to-br from-rose-50/30 via-white to-rose-50/10 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900'
+              : 'border-emerald-500/30 bg-gradient-to-br from-emerald-50/20 via-white to-emerald-50/10 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900'
+          }`}>
             {/* Status Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 dark:border-gray-800 pb-4">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center">
-                  <ShieldCheck className="w-6 h-6" />
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                  certData.isRevoked
+                    ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600'
+                    : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600'
+                }`}>
+                  {certData.isRevoked ? <AlertTriangle className="w-6 h-6" /> : <ShieldCheck className="w-6 h-6" />}
                 </div>
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Authenticated & Officially Verified
+                  <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 ${
+                    certData.isRevoked ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                  }`}>
+                    {certData.isRevoked ? (
+                      <><AlertTriangle className="w-3.5 h-3.5" /> REVOKED CERTIFICATE</>
+                    ) : (
+                      <><CheckCircle2 className="w-3.5 h-3.5" /> VALID CERTIFICATE</>
+                    )}
                   </span>
                   <div className="font-mono text-xs font-bold text-gray-900 dark:text-white">
                     {certData.certificateId}

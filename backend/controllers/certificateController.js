@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const Certificate = require('../models/Certificate');
 const Course = require('../models/Course');
 const Enrollment = require('../models/Enrollment');
@@ -193,10 +194,26 @@ exports.generateCertificate = async (req, res, next) => {
     else if (overallPercentage >= 80) grade = 'Distinction (A)';
     else if (overallPercentage >= 70) grade = 'First Class (B+)';
 
-    // Generate unique Certificate ID
-    const randomCode = Math.random().toString(36).substring(2, 9).toUpperCase();
-    const certificateId = `EDUNEXA-CERT-2026-${randomCode}`;
-    const verificationUrl = `${req.protocol}://${req.get('host')}/verify-certificate/${certificateId}`;
+    // Generate unique, non-guessable Certificate ID (EDUX-CERT-2026-XXXXXXXX)
+    let certificateId = '';
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const randomCode = crypto.randomBytes(4).toString('hex').toUpperCase();
+      const candidate = `EDUX-CERT-${new Date().getFullYear()}-${randomCode}`;
+      const exists = await Certificate.exists({ certificateId: candidate });
+      if (!exists) {
+        certificateId = candidate;
+        break;
+      }
+    }
+    if (!certificateId) {
+      certificateId = `EDUX-CERT-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase()}`;
+    }
+
+    const frontendBase = (process.env.FRONTEND_URL || '')
+      .split(',')[0]
+      .trim()
+      .replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+    const verificationUrl = `${frontendBase}/verify-certificate/${certificateId}`;
 
     const studentName = enrollment.personalInfo?.fullName || req.user.name;
     const studentEmail = enrollment.personalInfo?.email || req.user.email;
@@ -261,34 +278,105 @@ exports.verifyCertificate = async (req, res, next) => {
   try {
     const cert = await Certificate.findOne({ certificateId: req.params.certificateId.trim().toUpperCase() });
 
-    if (!cert || cert.isRevoked) {
+    if (!cert) {
       return res.status(404).json({
         success: false,
+        status: 'NOT_FOUND',
         isVerified: false,
-        message: 'Invalid, unverified, or revoked Certificate ID.',
+        message: 'CERTIFICATE NOT FOUND',
       });
     }
 
     // Public sanitized verification payload (protects private student contact information)
+    const publicPayload = {
+      certificateId: cert.certificateId,
+      studentName: cert.studentName,
+      college: cert.college,
+      branch: cert.branch,
+      degree: cert.degree,
+      courseTitle: cert.courseTitle,
+      courseCategory: cert.courseCategory,
+      grade: cert.grade,
+      overallPercentage: cert.overallPercentage,
+      completionDate: cert.completionDate,
+      issueDate: cert.issueDate || cert.createdAt,
+      issuedBy: cert.signatureAuthority?.name || 'EduNexa Academic Standards Board',
+      authorityTitle: cert.signatureAuthority?.title || 'Authorized Certificate Issuer',
+      aiAchievementMessage: cert.aiAchievementMessage,
+      isRevoked: Boolean(cert.isRevoked),
+      revokedAt: cert.revokedAt || null,
+      revocationReason: cert.revocationReason || '',
+    };
+
+    if (cert.isRevoked) {
+      return res.status(200).json({
+        success: true,
+        status: 'REVOKED',
+        isVerified: false,
+        message: 'REVOKED CERTIFICATE',
+        certificate: publicPayload,
+      });
+    }
+
     res.status(200).json({
       success: true,
+      status: 'VALID',
       isVerified: true,
-      certificate: {
-        certificateId: cert.certificateId,
-        studentName: cert.studentName,
-        college: cert.college,
-        branch: cert.branch,
-        degree: cert.degree,
-        courseTitle: cert.courseTitle,
-        courseCategory: cert.courseCategory,
-        grade: cert.grade,
-        overallPercentage: cert.overallPercentage,
-        completionDate: cert.completionDate,
-        issuedBy: cert.signatureAuthority?.name || 'Dr. Rajesh Sharma, Ph.D.',
-        authorityTitle: cert.signatureAuthority?.title || 'Chairperson, EduNexa Academic Board',
-        aiAchievementMessage: cert.aiAchievementMessage,
-      },
+      message: 'VALID CERTIFICATE',
+      certificate: publicPayload,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @GET /api/certificates/my
+exports.getMyCertificates = async (req, res, next) => {
+  try {
+    const certificates = await Certificate.find({ student: req.user.id })
+      .sort('-createdAt')
+      .select('-studentEmail');
+    res.status(200).json({ success: true, certificates });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @PUT /api/certificates/:certificateId/revoke (ADMIN)
+exports.revokeCertificate = async (req, res, next) => {
+  try {
+    const cert = await Certificate.findOneAndUpdate(
+      { certificateId: req.params.certificateId.trim().toUpperCase() },
+      {
+        isRevoked: true,
+        revokedAt: new Date(),
+        revokedBy: req.user.id,
+        revocationReason: req.body?.reason || 'Revoked by administrator',
+      },
+      { new: true }
+    );
+    if (!cert) return res.status(404).json({ success: false, message: 'Certificate not found.' });
+    res.status(200).json({ success: true, message: 'Certificate revoked.', certificate: cert });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @PUT /api/certificates/:certificateId/restore (ADMIN)
+exports.restoreCertificate = async (req, res, next) => {
+  try {
+    const cert = await Certificate.findOneAndUpdate(
+      { certificateId: req.params.certificateId.trim().toUpperCase() },
+      {
+        isRevoked: false,
+        revokedAt: null,
+        revokedBy: null,
+        revocationReason: '',
+      },
+      { new: true }
+    );
+    if (!cert) return res.status(404).json({ success: false, message: 'Certificate not found.' });
+    res.status(200).json({ success: true, message: 'Certificate restored.', certificate: cert });
   } catch (error) {
     next(error);
   }

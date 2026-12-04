@@ -26,7 +26,8 @@ const errorHandler = (err, req, res, next) => {
   // Multer errors
   if (err.name === 'MulterError') {
     let message = 'File upload error.';
-    if (err.code === 'LIMIT_FILE_SIZE') message = 'File too large.';
+    if (err.code === 'LIMIT_FILE_SIZE') message = 'File size exceeds the maximum allowed limit.';
+    else if (err.code === 'LIMIT_FILE_COUNT') message = 'Too many files selected. Maximum 5 files allowed.';
     return res.status(400).json({ success: false, message });
   }
 

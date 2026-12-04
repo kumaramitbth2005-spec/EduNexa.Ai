@@ -4,26 +4,100 @@ const Enrollment = require('../models/Enrollment');
 const Lesson = require('../models/Lesson');
 const Notification = require('../models/Notification');
 
+const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // @GET /api/courses
 exports.getCourses = async (req, res, next) => {
   try {
-    const { category, level, search, page = 1, limit = 12, semester, sortBy = '-createdAt' } = req.query;
+    const {
+      category,
+      level,
+      search,
+      page = 1,
+      limit = 50,
+      semester,
+      sortBy = '-createdAt',
+    } = req.query;
+
     const query = { isPublished: true, isArchived: false };
 
-    if (category) query.category = category;
-    if (level) query.level = level;
-    if (semester) query.semester = Number(semester);
-    if (search) query.$text = { $search: search };
+    if (category && category !== 'all') {
+      query.category = String(category).trim().toLowerCase();
+    }
+    if (level && level !== 'all') {
+      query.level = String(level).trim().toLowerCase();
+    }
+    if (semester) {
+      const semNum = Number(semester);
+      if (!Number.isNaN(semNum)) query.semester = semNum;
+    }
 
-    const courses = await Course.find(query)
-      .populate('teacher', 'name avatar college')
-      .sort(sortBy)
-      .skip((page - 1) * limit)
-      .limit(Number(limit));
+    const rawSearch = typeof search === 'string' ? search.trim() : '';
+    if (rawSearch && rawSearch.toLowerCase() !== 'null' && rawSearch.toLowerCase() !== 'undefined') {
+      const tokens = rawSearch.split(/\s+/).filter(Boolean).slice(0, 6);
+      if (tokens.length > 0) {
+        query.$and = tokens.map((token) => {
+          const rx = new RegExp(escapeRegex(token), 'i');
+          return {
+            $or: [
+              { title: rx },
+              { shortDescription: rx },
+              { description: rx },
+              { category: rx },
+              { tags: rx },
+              { instructorSource: rx },
+              { 'modules.title': rx },
+              { 'modules.description': rx },
+              { 'modules.topics.title': rx },
+              { 'modules.topics.summary': rx },
+            ],
+          };
+        });
+      }
+    }
 
-    const total = await Course.countDocuments(query);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(limit) || 50));
 
-    res.status(200).json({ success: true, total, page: Number(page), courses });
+    const [coursesRaw, total] = await Promise.all([
+      Course.find(query)
+        .populate('teacher', 'name avatar college')
+        .sort(sortBy)
+        .skip((pageNum - 1) * limitNum)
+        .limit(limitNum)
+        .lean(),
+      Course.countDocuments(query),
+    ]);
+
+    let enrollmentMap = new Map();
+    if (req.user && coursesRaw.length > 0) {
+      const courseIds = coursesRaw.map((c) => c._id);
+      const enrollments = await Enrollment.find({
+        student: req.user.id,
+        course: { $in: courseIds },
+      })
+        .select('course progress isCompleted')
+        .lean();
+      enrollmentMap = new Map(enrollments.map((e) => [e.course.toString(), e]));
+    }
+
+    const courses = coursesRaw.map((c) => {
+      const enr = enrollmentMap.get(c._id.toString());
+      const moduleCount = Array.isArray(c.modules) ? c.modules.length : 0;
+      const topicCount = Array.isArray(c.modules)
+        ? c.modules.reduce((sum, m) => sum + (Array.isArray(m.topics) ? m.topics.length : 0), 0)
+        : 0;
+      return {
+        ...c,
+        moduleCount,
+        topicCount,
+        isEnrolled: Boolean(enr),
+        enrollmentProgress: enr ? enr.progress || 0 : 0,
+        isCompleted: enr ? Boolean(enr.isCompleted) : false,
+      };
+    });
+
+    res.status(200).json({ success: true, total, page: pageNum, courses });
   } catch (error) {
     next(error);
   }

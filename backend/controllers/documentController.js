@@ -74,24 +74,13 @@ exports.uploadDocument = async (req, res, next) => {
     }
 
     // Check AI availability
-    if (!process.env.GEMINI_API_KEY) {
+    if (!isAIConfigured()) {
       return res.status(503).json({
         success: false,
-        message: 'AI service not configured. Please add GEMINI_API_KEY to enable document analysis.',
+        message: 'AI service not configured. Please add GROQ_API_KEY to enable document analysis.',
         code: 'AI_NOT_CONFIGURED',
       });
     }
-
-    // Create pending document record
-    const doc = await Document.create({
-      user: req.user.id,
-      title: title || originalname,
-      fileUrl: tempPath || '', // Will be updated if Cloudinary is configured
-      mimeType: mimetype,
-      fileSize: size,
-      subjectName: subjectName || '',
-      processingStatus: 'processing',
-    });
 
     // Read file buffer
     let fileBuffer;
@@ -100,20 +89,24 @@ exports.uploadDocument = async (req, res, next) => {
     } else if (tempPath && fs.existsSync(tempPath)) {
       fileBuffer = fs.readFileSync(tempPath);
     } else {
-      return res.status(500).json({ success: false, message: 'Could not read uploaded file.' });
+      return res.status(400).json({ success: false, message: 'Could not read uploaded file.' });
     }
 
-    // Try to upload to Cloudinary if configured
-    let cloudinaryUrl = '';
+    // Upload to Cloudinary if configured, else save locally so fileUrl is ALWAYS valid
+    const {
+      cloudinary,
+      isCloudinaryConfigured,
+      saveMaterialBufferToDisk,
+    } = require('../config/cloudinary');
+    let fileUrl = '';
     let cloudinaryPublicId = '';
-    if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY) {
+    if (isCloudinaryConfigured && cloudinary) {
       try {
-        const cloudinary = require('../config/cloudinary');
         const uploadResult = await new Promise((resolve, reject) => {
           const uploadStream = cloudinary.uploader.upload_stream(
             {
               folder: `edunexa/documents/${req.user.id}`,
-              resource_type: 'auto',
+              resource_type: mimetype === 'application/pdf' ? 'raw' : 'auto',
               use_filename: true,
             },
             (error, result) => {
@@ -123,12 +116,30 @@ exports.uploadDocument = async (req, res, next) => {
           );
           uploadStream.end(fileBuffer);
         });
-        cloudinaryUrl = uploadResult.secure_url;
-        cloudinaryPublicId = uploadResult.public_id;
+        fileUrl = uploadResult.secure_url || uploadResult.url || '';
+        cloudinaryPublicId = uploadResult.public_id || '';
       } catch (e) {
         console.warn('Cloudinary upload failed, storing locally:', e.message);
       }
     }
+
+    if (!fileUrl) {
+      const savedName = saveMaterialBufferToDisk(fileBuffer, originalname, req.user.id);
+      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      fileUrl = `${baseUrl}/uploads/materials/${savedName}`;
+    }
+
+    // Create pending document record with guaranteed valid fileUrl
+    const doc = await Document.create({
+      user: req.user.id,
+      title: title || originalname,
+      fileUrl,
+      publicId: cloudinaryPublicId,
+      mimeType: mimetype,
+      fileSize: size,
+      subjectName: subjectName || '',
+      processingStatus: 'processing',
+    });
 
     // Run OCR / Text extraction
     let ocrResult = { text: '', confidence: 'not_applicable', notes: '', pageCount: 1 };

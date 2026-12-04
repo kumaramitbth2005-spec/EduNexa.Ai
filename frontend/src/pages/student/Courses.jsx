@@ -3,8 +3,23 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { courseService } from '../../services';
 import SkeletonCard from '../../components/common/SkeletonCard';
 import EmptyState from '../../components/common/EmptyState';
-import { Search, Filter, BookOpen, Star, User, Layers, ArrowRight } from 'lucide-react';
+import { Search, BookOpen, Star, User, Layers, ArrowRight, X, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+
+const CATEGORY_LABELS = {
+  programming: 'Programming',
+  'web-dev': 'Web Development',
+  dsa: 'Data Structures & Algorithms',
+  'ai-ml': 'AI & Machine Learning',
+  database: 'Databases',
+  cloud: 'Cloud Computing',
+  cybersecurity: 'Cybersecurity',
+  'software-eng': 'Software Engineering',
+  'computer-networks': 'Computer Networks',
+  'mobile-dev': 'Mobile App Development',
+  devops: 'DevOps',
+  'data-science': 'Data Science',
+};
 
 const CATEGORIES = [
   { id: '', name: 'All Categories' },
@@ -88,9 +103,19 @@ export default function Courses() {
               type="text"
               value={search}
               onChange={(e) => handleFilterChange('search', e.target.value)}
-              placeholder="Search by title, topic, or keyword..."
-              className="input pl-9 text-sm"
+              placeholder="Search by course name, topic, category, or technology..."
+              className="input pl-9 pr-9 text-sm"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => handleFilterChange('search', '')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Category Filter */}
@@ -145,12 +170,18 @@ export default function Courses() {
                       <BookOpen className="w-12 h-12 opacity-60" />
                     </div>
                   )}
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-xs font-semibold bg-white/90 dark:bg-gray-900/90 text-primary-600 backdrop-blur-sm shadow-sm capitalize">
-                    {course.category}
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-xs font-semibold bg-white/90 dark:bg-gray-900/90 text-primary-600 backdrop-blur-sm shadow-sm">
+                    {CATEGORY_LABELS[course.category] || course.category}
                   </span>
                   <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-medium bg-black/60 text-white backdrop-blur-sm capitalize">
                     {course.level}
                   </span>
+                  {course.isEnrolled && (
+                    <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-sm flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {course.isCompleted ? 'Completed' : `Enrolled • ${course.enrollmentProgress || 0}%`}
+                    </span>
+                  )}
                 </div>
 
                 {/* Content */}
@@ -165,28 +196,28 @@ export default function Courses() {
                     {course.title}
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 line-clamp-2">
-                    {course.description}
+                    {course.shortDescription || course.description}
                   </p>
 
                   {/* Curriculum Badges */}
-                  <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-3">
                     <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[11px] font-semibold">
-                      {course.duration || '40+ hours'}
+                      {course.duration || '35+ hours'}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
-                      22 Assignments
+                    <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 text-[11px] font-semibold">
+                      {course.moduleCount ?? (course.modules?.length || 0)} Modules
                     </span>
                     <span className="px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-[11px] font-semibold">
-                      50 MCQs
+                      {course.topicCount ?? (course.modules?.reduce((s, m) => s + (m.topics?.length || 0), 0) || 0)} Topics
                     </span>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500">
-                    <div className="flex items-center gap-2">
-                      <User className="w-3.5 h-3.5 text-gray-400" />
-                      <span className="truncate max-w-[120px] font-medium">{course.teacher?.name || 'Verified Faculty'}</span>
+                  <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500 gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <User className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
+                      <span className="truncate font-medium">{course.teacher?.name || course.instructorSource || 'EduNexa Faculty'}</span>
                     </div>
-                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex-shrink-0">
                       Certificate Included
                     </span>
                   </div>
@@ -199,7 +230,7 @@ export default function Courses() {
                   to={`/courses/${course._id}`}
                   className="btn-primary w-full text-sm py-2 flex items-center justify-center gap-2"
                 >
-                  View Details
+                  View Course Details
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -209,8 +240,8 @@ export default function Courses() {
       ) : (
         <EmptyState
           icon={BookOpen}
-          title="No courses matched your search"
-          description="Try broadening your category or search keywords to explore our educational catalog."
+          title="No courses found. Try another search or category."
+          description="Try clearing filters or searching by a different course title, topic, or technology."
           actionLabel="Clear Filters"
           onAction={() => setSearchParams({})}
         />

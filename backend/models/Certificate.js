@@ -93,9 +93,25 @@ const certificateSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    issueDate: {
+      type: Date,
+      default: Date.now,
+    },
     isRevoked: {
       type: Boolean,
       default: false,
+    },
+    revokedAt: {
+      type: Date,
+    },
+    revokedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
+    revocationReason: {
+      type: String,
+      default: '',
+      trim: true,
     },
   },
   { timestamps: true }

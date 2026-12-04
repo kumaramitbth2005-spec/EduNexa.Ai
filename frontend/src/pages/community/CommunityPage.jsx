@@ -5,7 +5,7 @@ import SkeletonCard from '../../components/common/SkeletonCard';
 import EmptyState from '../../components/common/EmptyState';
 import {
   MessageSquare, ThumbsUp, MessageCircle, Eye, Plus,
-  Search, Filter, Tag, CheckCircle2, User
+  Search, Filter, Tag, CheckCircle2, User, Paperclip
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -151,6 +151,23 @@ export default function CommunityPage() {
                   <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
                     {post.content}
                   </p>
+
+                  {Array.isArray(post.attachments) && post.attachments.length > 0 && (
+                    <div className="flex items-center gap-2 flex-wrap pt-1">
+                      {post.attachments.filter((a) => a.isImage).slice(0, 3).map((img, i) => (
+                        <img
+                          key={i}
+                          src={img.url}
+                          alt={img.originalName}
+                          className="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-700"
+                        />
+                      ))}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                        <Paperclip className="w-3 h-3 text-primary-500" />
+                        {post.attachments.length} attachment{post.attachments.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between pt-2 text-xs text-gray-400">
                     <div className="flex items-center gap-2">

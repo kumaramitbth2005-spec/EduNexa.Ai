@@ -82,10 +82,18 @@ export const aiService = {
 export const materialService = {
   getMaterials: (params) => api.get('/materials', { params }),
   getMaterial: (id) => api.get(`/materials/${id}`),
-  uploadMaterial: (formData) => api.post('/materials', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  uploadMaterial: (formData, onUploadProgress) =>
+    api.post('/materials', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress,
+      timeout: 120000,
+    }),
   updateMaterial: (id, data) => api.put(`/materials/${id}`, data),
   deleteMaterial: (id) => api.delete(`/materials/${id}`),
   trackDownload: (id) => api.post(`/materials/${id}/download`),
+  downloadMaterial: (id) => api.get(`/materials/${id}/download`, { responseType: 'blob' }),
+  retryExtraction: (id) => api.post(`/materials/${id}/retry-extraction`, {}, { timeout: 90000 }),
+  askMaterialAI: (id, data) => api.post(`/materials/${id}/ai`, data, { timeout: 60000 }),
 };
 
 export const communityService = {
@@ -97,6 +105,12 @@ export const communityService = {
   votePost: (id, voteType) => api.post(`/community/posts/${id}/vote`, { voteType }),
   addComment: (id, data) => api.post(`/community/posts/${id}/comments`, data),
   reportPost: (id, reason) => api.post(`/community/posts/${id}/report`, { reason }),
+  uploadAttachments: (formData, onUploadProgress) =>
+    api.post('/community/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress,
+      timeout: 90000,
+    }),
 };
 
 export const notificationService = {

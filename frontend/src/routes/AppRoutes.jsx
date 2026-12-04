@@ -200,6 +200,7 @@ export default function AppRoutes() {
         <Route path="/community" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
           <Route index element={<CommunityPage />} />
           <Route path="posts/:id" element={<PostDetail />} />
+          <Route path="posts/:id/edit" element={<CreatePost />} />
           <Route path="new" element={<CreatePost />} />
         </Route>
 
