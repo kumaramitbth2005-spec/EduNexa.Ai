@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Menu, Bell, Sun, Moon, Search, X, Command, ArrowRight,
   LayoutDashboard, BookOpen, FileText, Brain, PenSquare, Terminal,
-  Layers, Award, Zap, User, Settings, Compass, Clock, Sparkles, Lock, LogOut
+  Layers, Award, Zap, User, Settings, Compass, Clock, Sparkles, Lock, LogOut, Trash2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -63,6 +63,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   // Global Search & Command Center state
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,6 +76,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
 
   const navigate = useNavigate();
   const notifRef = useRef(null);
+  const profileMenuRef = useRef(null);
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
 
@@ -84,17 +86,32 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
     }
   }, [isGuest]);
 
-  // Outside click closes dropdowns
+  // Outside click / tap and Escape closes dropdowns
   useEffect(() => {
     const handler = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifs(false);
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) setShowProfileMenu(false);
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
         setIsSearchOpen(false);
         setMobileSearchExpanded(false);
       }
     };
+    const escHandler = (e) => {
+      if (e.key === 'Escape') {
+        setShowNotifs(false);
+        setShowProfileMenu(false);
+        setIsSearchOpen(false);
+        setMobileSearchExpanded(false);
+      }
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('touchstart', handler);
+    window.addEventListener('keydown', escHandler);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('touchstart', handler);
+      window.removeEventListener('keydown', escHandler);
+    };
   }, []);
 
   // Global Ctrl+K / Cmd+K shortcut
@@ -124,6 +141,29 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
       await notificationService.markAllRead();
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch {}
+  };
+
+  const handleNotificationClick = async (notif) => {
+    if (!notif.isRead) {
+      try {
+        await notificationService.markRead(notif._id);
+        setNotifications((prev) => prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n)));
+        setUnreadCount((c) => Math.max(0, c - 1));
+      } catch {}
+    }
+    setShowNotifs(false);
+    if (notif.link) {
+      navigate(notif.link);
+    }
+  };
+
+  const handleDeleteNotification = async (e, id, wasUnread) => {
+    e.stopPropagation();
+    try {
+      await notificationService.deleteNotification(id);
+      setNotifications((prev) => prev.filter((n) => n._id !== id));
+      if (wasUnread) setUnreadCount((c) => Math.max(0, c - 1));
     } catch {}
   };
 
@@ -563,12 +603,14 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
         <button
           type="button"
           onClick={() => {
+            setShowNotifs(false);
+            setShowProfileMenu(false);
             setMobileSearchExpanded(true);
             setIsSearchOpen(true);
             setRecentPages(getRecentPages());
             setTimeout(() => searchInputRef.current?.focus(), 20);
           }}
-          className="sm:hidden p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          className="sm:hidden min-w-[38px] min-h-[38px] flex items-center justify-center p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
           aria-label="Open search"
         >
           <Search className="w-5 h-5" />
@@ -576,49 +618,89 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
 
         {/* Dark mode toggle */}
         <button
+          type="button"
           onClick={toggleDarkMode}
-          className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-          title={darkMode ? 'Light mode' : 'Dark mode'}
+          className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-          {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
         </button>
 
         {/* Notifications */}
         <div className="relative" ref={notifRef}>
           <button
-            onClick={() => setShowNotifs((v) => !v)}
-            className="p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative"
+            type="button"
+            onClick={() => {
+              setShowProfileMenu(false);
+              setIsSearchOpen(false);
+              setShowNotifs((prev) => {
+                const next = !prev;
+                if (next && !isGuest) loadNotifications();
+                return next;
+              });
+            }}
+            aria-label="Notifications"
+            aria-expanded={showNotifs}
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative"
           >
             <Bell className="w-5 h-5" />
             {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-medium">
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-red-500 text-white text-[10px] rounded-full flex items-center justify-center font-bold">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
           </button>
 
           {showNotifs && (
-            <div className="fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 card shadow-xl z-50 animate-slide-up max-h-[75dvh] sm:max-h-96 overflow-hidden flex flex-col">
+            <div className="fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 card shadow-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 z-50 animate-slide-up max-h-[75dvh] sm:max-h-96 overflow-hidden flex flex-col">
               <div className="flex items-center justify-between p-3 border-b border-gray-200 dark:border-gray-700">
-                <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Notifications</h3>
+                <h3 className="font-semibold text-sm text-gray-900 dark:text-white">
+                  Notifications {unreadCount > 0 && `(${unreadCount})`}
+                </h3>
                 <div className="flex items-center gap-2">
                   {unreadCount > 0 && (
-                    <button onClick={markAllRead} className="text-xs text-primary-600 hover:underline">Mark all read</button>
+                    <button type="button" onClick={markAllRead} className="text-xs text-primary-600 hover:underline">
+                      Mark all read
+                    </button>
                   )}
-                  <button onClick={() => setShowNotifs(false)}>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifs(false)}
+                    aria-label="Close notifications"
+                    className="p-1 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800"
+                  >
                     <X className="w-4 h-4 text-gray-500" />
                   </button>
                 </div>
               </div>
               <div className="overflow-y-auto">
                 {notifications.length === 0 ? (
-                  <div className="p-6 text-center text-sm text-gray-500">No notifications</div>
+                  <div className="p-6 text-center text-sm text-gray-500">
+                    {isGuest ? 'Sign in to receive course and exam notifications.' : 'No notifications yet'}
+                  </div>
                 ) : (
                   notifications.map((n) => (
-                    <div key={n._id} className={`p-3 border-b border-gray-100 dark:border-gray-800 ${!n.isRead ? 'bg-primary-50 dark:bg-primary-950/30' : ''} hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors`}>
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">{n.title}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.body}</p>
-                      <p className="text-xs text-gray-400 mt-1">{new Date(n.createdAt).toLocaleDateString()}</p>
+                    <div
+                      key={n._id}
+                      onClick={() => handleNotificationClick(n)}
+                      className={`p-3 border-b border-gray-100 dark:border-gray-800 flex items-start justify-between gap-2 ${
+                        !n.isRead ? 'bg-primary-50/70 dark:bg-primary-950/30' : ''
+                      } hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-gray-900 dark:text-white">{n.title}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{n.body}</p>
+                        <p className="text-[11px] text-gray-400 mt-1">{new Date(n.createdAt).toLocaleDateString()}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteNotification(e, n._id, !n.isRead)}
+                        aria-label="Delete notification"
+                        className="p-1 text-gray-400 hover:text-rose-500 rounded flex-shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   ))
                 )}
@@ -627,15 +709,97 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
           )}
         </div>
 
-        {/* User avatar */}
-        <div
-          className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-400 to-purple-500 flex items-center justify-center text-white font-semibold text-sm cursor-pointer flex-shrink-0"
-          onClick={() => (isGuest ? openGuestUpgradeModal('Profile') : navigate('/dashboard/profile'))}
-        >
-          {user?.avatar ? (
-            <img src={user.avatar} alt={user.name} className="w-8 h-8 rounded-full object-cover" />
-          ) : (
-            user?.name?.charAt(0)?.toUpperCase()
+        {/* User Avatar & Responsive Account Menu */}
+        <div className="relative" ref={profileMenuRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNotifs(false);
+              setIsSearchOpen(false);
+              setShowProfileMenu((v) => !v);
+            }}
+            aria-label="Open account menu"
+            aria-expanded={showProfileMenu}
+            className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-400 to-purple-500 flex items-center justify-center text-white font-semibold text-sm cursor-pointer flex-shrink-0 ring-2 ring-transparent hover:ring-primary-300 dark:hover:ring-primary-700 transition-all overflow-hidden"
+          >
+            {user?.avatar ? (
+              <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" />
+            ) : (
+              user?.name?.charAt(0)?.toUpperCase() || 'U'
+            )}
+          </button>
+
+          {showProfileMenu && (
+            <div className="fixed left-3 right-3 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 card shadow-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 z-50 animate-slide-up overflow-hidden">
+              <div className="p-3.5 border-b border-gray-100 dark:border-gray-800 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-400 to-purple-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 overflow-hidden">
+                  {user?.avatar ? (
+                    <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" />
+                  ) : (
+                    user?.name?.charAt(0)?.toUpperCase() || 'U'
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{user?.name || 'Student'}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.email || (isGuest ? 'Guest Session' : '')}</p>
+                </div>
+              </div>
+
+              <div className="p-1.5 space-y-0.5 text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    if (isGuest) openGuestUpgradeModal('Profile');
+                    else navigate('/dashboard/profile');
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left flex items-center gap-2.5 text-gray-700 dark:text-gray-200 hover:bg-primary-50 dark:hover:bg-primary-950/50 hover:text-primary-700 dark:hover:text-primary-300 transition-colors"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Profile & Settings</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    navigate(isGuest ? '/explore' : '/my-learning');
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left flex items-center gap-2.5 text-gray-700 dark:text-gray-200 hover:bg-primary-50 dark:hover:bg-primary-950/50 hover:text-primary-700 dark:hover:text-primary-300 transition-colors"
+                >
+                  <Award className="w-4 h-4" />
+                  <span>{isGuest ? 'Explore Hub' : 'My Learning'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleDarkMode();
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left flex items-center justify-between text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                    <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
+                  </span>
+                  <span className="text-[11px] text-gray-400">{darkMode ? 'On' : 'Off'}</span>
+                </button>
+
+                <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    logout();
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left flex items-center gap-2.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>{isGuest ? 'Exit Guest Mode' : 'Logout'}</span>
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
