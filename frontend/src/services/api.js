@@ -61,15 +61,32 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Handle 401
+// Handle transient cloud wake-up / network retries + 401
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    const isAuthRoute =
-      error.config?.url?.includes('/auth/login') ||
-      error.config?.url?.includes('/auth/register');
+  async (error) => {
+    const config = error.config;
+    const status = error.response?.status;
+    const isTransientCloudError =
+      !error.response ||
+      error.message === 'Network Error' ||
+      error.code === 'ECONNABORTED' ||
+      [502, 503, 504].includes(status);
 
-    if (error.response?.status === 401 && !isAuthRoute) {
+    if (config && isTransientCloudError && !config._retryCount) {
+      config._retryCount = 1;
+      try {
+        await fetch(`${api.defaults.baseURL}/health`).catch(() => {});
+        await new Promise((r) => setTimeout(r, 2500));
+        return api(config);
+      } catch {}
+    }
+
+    const isAuthRoute =
+      config?.url?.includes('/auth/login') ||
+      config?.url?.includes('/auth/register');
+
+    if (status === 401 && !isAuthRoute) {
       localStorage.removeItem('edunexa_token');
       localStorage.removeItem('edunexa_user');
       if (window.location.pathname !== '/login') {

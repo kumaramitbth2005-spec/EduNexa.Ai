@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
 import { GraduationCap, Mail, Lock, User, Eye, EyeOff, ArrowRight, ShieldCheck, CheckSquare, Square, Compass } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -23,8 +24,9 @@ export default function Register() {
   const { register, continueAsGuest } = useAuth();
   const navigate = useNavigate();
 
-  // Ensure sensitive credentials are cleared when leaving the page
+  // Wake backend while user fills the form + clear credentials on unmount
   useEffect(() => {
+    fetch(`${api.defaults.baseURL}/health`).catch(() => {});
     return () => {
       setFormData({
         name: '',
@@ -118,7 +120,7 @@ export default function Register() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 py-8 bg-gradient-to-br from-indigo-50 via-white to-purple-50 dark:from-gray-950 dark:via-gray-900 dark:to-indigo-950">
-      <div className="card w-full max-w-xl p-8 shadow-2xl border border-gray-100 dark:border-gray-800 backdrop-blur-xl">
+      <div className="card w-full max-w-xl p-5 sm:p-8 shadow-2xl border border-gray-100 dark:border-gray-800 backdrop-blur-xl">
         {/* Brand */}
         <div className="text-center mb-6">
           <Link to="/" className="inline-flex items-center gap-2 mb-2">
