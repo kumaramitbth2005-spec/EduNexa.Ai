@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { courseService, materialService } from '../../services';
+import { useAuth } from '../../context/AuthContext';
 import ProgressBar from '../../components/ui/ProgressBar';
 import {
   BookOpen, Clock, Users, Star, CheckCircle, Play, FileText,
@@ -12,6 +13,7 @@ import toast from 'react-hot-toast';
 export default function CourseDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isGuest, openGuestUpgradeModal } = useAuth();
   const [course, setCourse] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [materials, setMaterials] = useState([]);
@@ -58,6 +60,10 @@ export default function CourseDetail() {
   };
 
   const handleEnroll = () => {
+    if (isGuest) {
+      openGuestUpgradeModal('Course Enrollment');
+      return;
+    }
     navigate(`/courses/${id}/enroll`);
   };
 
@@ -204,10 +210,11 @@ export default function CourseDetail() {
               </div>
             ) : (
               <button
+                type="button"
                 onClick={handleEnroll}
-                className="btn-primary text-base px-8 py-3 rounded-xl shadow-lg shadow-primary-500/40 flex items-center gap-2"
+                className="btn-primary text-base px-6 sm:px-8 py-3 rounded-xl shadow-lg shadow-primary-500/40 flex items-center gap-2 cursor-pointer"
               >
-                Enroll in Course (Official Form)
+                Enroll in Course
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}

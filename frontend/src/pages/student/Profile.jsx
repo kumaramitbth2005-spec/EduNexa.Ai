@@ -149,11 +149,48 @@ export default function Profile() {
       return;
     }
 
-    // 3. Set preview
-    setSelectedAvatarFile(file);
+    // 3. Resize/compress to <= 400x400 for fast, reliable persistence & preview
     const reader = new FileReader();
     reader.onloadend = () => {
-      setAvatarPreview(reader.result);
+      const dataUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 400;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
+                  type: 'image/jpeg',
+                });
+                setSelectedAvatarFile(compressedFile);
+                setAvatarPreview(canvas.toDataURL('image/jpeg', 0.85));
+              } else {
+                setSelectedAvatarFile(file);
+                setAvatarPreview(dataUrl);
+              }
+            },
+            'image/jpeg',
+            0.85
+          );
+        } catch {
+          setSelectedAvatarFile(file);
+          setAvatarPreview(dataUrl);
+        }
+      };
+      img.onerror = () => {
+        setSelectedAvatarFile(file);
+        setAvatarPreview(dataUrl);
+      };
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
     e.target.value = '';

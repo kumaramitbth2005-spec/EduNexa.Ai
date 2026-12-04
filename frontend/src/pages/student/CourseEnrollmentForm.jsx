@@ -16,6 +16,7 @@ export default function CourseEnrollmentForm() {
   const [course, setCourse] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [enrolledResult, setEnrolledResult] = useState(null);
 
   // Form State
@@ -24,7 +25,7 @@ export default function CourseEnrollmentForm() {
     fullName: user?.name || '',
     email: user?.email || '',
     mobile: user?.phone || '',
-    profilePicture: user?.avatar || '',
+    profilePicture: user?.avatar && !user.avatar.startsWith('data:') ? user.avatar : '',
 
     // B. Academic Information
     college: user?.college || '',
@@ -42,6 +43,24 @@ export default function CourseEnrollmentForm() {
     // D. Declaration
     declarationConfirmed: true,
   });
+
+  // Sync user profile values if user finishes loading after initial mount
+  useEffect(() => {
+    if (!user) return;
+    setFormData((prev) => ({
+      ...prev,
+      fullName: prev.fullName || user.name || '',
+      email: prev.email || user.email || '',
+      mobile: prev.mobile || user.phone || '',
+      college: prev.college || user.college || '',
+      degree: prev.degree || user.degree || 'Bachelor of Technology (B.Tech)',
+      branch: prev.branch || user.branch || 'Computer Science & Engineering',
+      currentSemester:
+        prev.currentSemester || (user.semester ? `Semester ${user.semester}` : 'Semester 5'),
+      profilePicture:
+        prev.profilePicture || (user.avatar && !user.avatar.startsWith('data:') ? user.avatar : ''),
+    }));
+  }, [user]);
 
   useEffect(() => {
     fetchCourseInfo();
@@ -80,12 +99,30 @@ export default function CourseEnrollmentForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.fullName.trim() || !formData.email.trim() || !formData.college.trim()) {
-      toast.error('Please complete all required fields.');
+    setSubmitError('');
+
+    if (!formData.fullName.trim()) {
+      const msg = 'Please enter your Full Legal Name.';
+      setSubmitError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!formData.email.trim()) {
+      const msg = 'Please enter your Email Address.';
+      setSubmitError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!formData.college.trim()) {
+      const msg = 'Please enter your College / University Name.';
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
     if (!formData.declarationConfirmed) {
-      toast.error('You must accept the academic declaration and assessment requirements.');
+      const msg = 'Please accept the academic declaration to continue.';
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -93,22 +130,22 @@ export default function CourseEnrollmentForm() {
       setSubmitting(true);
       const payload = {
         personalInfo: {
-          fullName: formData.fullName,
-          email: formData.email,
-          mobile: formData.mobile,
-          profilePicture: formData.profilePicture,
+          fullName: formData.fullName.trim(),
+          email: formData.email.trim(),
+          mobile: formData.mobile.trim(),
+          profilePicture: formData.profilePicture || user?.avatar || '',
         },
         academicInfo: {
-          college: formData.college,
+          college: formData.college.trim(),
           degree: formData.degree,
-          branch: formData.branch,
+          branch: formData.branch.trim(),
           currentYear: formData.currentYear,
           currentSemester: formData.currentSemester,
-          studentId: formData.studentId,
+          studentId: formData.studentId.trim(),
         },
         courseInfo: {
-          selectedCourse: course.title,
-          courseCategory: course.category,
+          selectedCourse: course?.title || '',
+          courseCategory: course?.category || 'programming',
           learningLevel: formData.learningLevel,
           learningGoal: formData.learningGoal,
           preferredLanguage: formData.preferredLanguage,
@@ -121,6 +158,7 @@ export default function CourseEnrollmentForm() {
       setEnrolledResult(res.data.enrollment);
     } catch (err) {
       const msg = err.response?.data?.message || 'Enrollment submission failed. Please try again.';
+      setSubmitError(msg);
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -235,7 +273,7 @@ export default function CourseEnrollmentForm() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
         {/* SECTION A: Personal Information */}
         <div className="card p-6 space-y-4">
           <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-800 pb-2">
@@ -473,6 +511,13 @@ export default function CourseEnrollmentForm() {
             </span>
           </label>
         </div>
+
+        {submitError && (
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-medium flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
 
         {/* Submit Button */}
         <button

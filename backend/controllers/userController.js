@@ -67,11 +67,11 @@ exports.uploadAvatar = async (req, res, next) => {
     }
 
     if (!avatarUrl) {
-      const filename = saveAvatarBufferToDisk(req.file.buffer, req.file.originalname, req.user.id);
-      const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-      const protocol = forwardedProto || req.protocol || 'https';
-      const baseUrl = `${protocol}://${req.get('host')}`;
-      avatarUrl = `${baseUrl}/uploads/avatars/${filename}`;
+      // Store compact base64 Data URL directly in MongoDB so avatar persists across Render restarts
+      // and works cleanly over HTTPS without ephemeral disk loss when Cloudinary is unconfigured.
+      const mime = (req.file.mimetype || 'image/jpeg').toLowerCase();
+      const base64 = req.file.buffer.toString('base64');
+      avatarUrl = `data:${mime};base64,${base64}`;
     }
 
     // Remove old avatar if locally stored or on Cloudinary
