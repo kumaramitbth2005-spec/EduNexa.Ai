@@ -66,6 +66,37 @@
   .no-scrollbar::-webkit-scrollbar { display: none; }
 }
 
+/* ChatGPT-like conversational Markdown typography & topic spacing */
+.ai-markdown {
+  @apply text-[14.5px] leading-7 text-gray-800 dark:text-gray-200 break-words;
+}
+.ai-markdown > *:first-child { margin-top: 0 !important; }
+.ai-markdown > *:last-child { margin-bottom: 0 !important; }
+.ai-markdown h1 { @apply text-xl font-bold text-gray-900 dark:text-white mt-6 mb-3 pb-1.5 border-b border-gray-200/80 dark:border-gray-700/80; }
+.ai-markdown h2 { @apply text-lg font-bold text-gray-900 dark:text-white mt-6 mb-2.5; }
+.ai-markdown h3 { @apply text-base font-semibold text-gray-900 dark:text-white mt-5 mb-2; }
+.ai-markdown h4 { @apply text-sm font-semibold text-gray-900 dark:text-white mt-4 mb-1.5; }
+.ai-markdown p { @apply my-3 leading-7; }
+.ai-markdown ul { @apply list-disc pl-6 my-3 space-y-1.5; }
+.ai-markdown ol { @apply list-decimal pl-6 my-3 space-y-1.5; }
+.ai-markdown li { @apply leading-7; }
+.ai-markdown li > p { @apply my-1; }
+.ai-markdown strong { @apply font-semibold text-gray-900 dark:text-white; }
+.ai-markdown blockquote { @apply my-4 pl-4 border-l-4 border-primary-500/70 bg-primary-50/40 dark:bg-primary-950/20 py-2 pr-3 rounded-r-lg text-gray-700 dark:text-gray-300 italic; }
+.ai-markdown hr { @apply my-5 border-gray-200 dark:border-gray-700; }
+.ai-markdown :not(pre) > code {
+  @apply px-1.5 py-0.5 rounded-md bg-gray-200/80 dark:bg-gray-800 text-primary-700 dark:text-primary-300 font-mono text-[13px];
+}
+.ai-markdown pre {
+  @apply my-4 rounded-xl bg-gray-950 text-gray-100 p-4 overflow-x-auto max-w-full text-[13px] leading-relaxed font-mono shadow-sm;
+}
+.ai-markdown table {
+  @apply my-4 w-full border-collapse text-xs sm:text-sm block overflow-x-auto max-w-full;
+}
+.ai-markdown thead { @apply bg-gray-100 dark:bg-gray-800/80; }
+.ai-markdown th { @apply border border-gray-200 dark:border-gray-700 px-3 py-2 text-left font-semibold text-gray-900 dark:text-white; }
+.ai-markdown td { @apply border border-gray-200 dark:border-gray-700 px-3 py-2 text-gray-700 dark:text-gray-300; }
+
 /* Custom animations for loading skeleton */
 @keyframes shimmer {
   0% { background-position: -200% 0; }
@@ -80,4 +111,62 @@
 .dark .skeleton {
   background: linear-gradient(90deg, #1f2937 25%, #374151 50%, #1f2937 75%);
   background-size: 200% 100%;
+}
+
+/* Standalone single-page landscape certificate print/PDF layout */
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #edunexa-certificate,
+  #edunexa-certificate * {
+    visibility: visible !important;
+  }
+
+  #edunexa-certificate {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    margin: 0 !important;
+    padding: 28px 40px !important;
+    box-shadow: none !important;
+    border-radius: 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    background: linear-gradient(135deg, rgba(255, 251, 235, 0.9) 0%, #ffffff 50%, rgba(255, 251, 235, 0.7) 100%) !important;
+    color: #111827 !important;
+  }
+
+  #edunexa-certificate h1,
+  #edunexa-certificate .cert-print-dark {
+    color: #111827 !important;
+  }
+
+  #edunexa-certificate .cert-print-muted {
+    color: #4b5563 !important;
+  }
 }

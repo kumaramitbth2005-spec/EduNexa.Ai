@@ -66,6 +66,17 @@ export default function CertificatePage() {
     setTimeout(() => setCopied(false), 3000);
   };
 
+  const handlePrintCertificate = () => {
+    const prevTitle = document.title;
+    if (certificate?.certificateId) {
+      document.title = `EduNexa-Certificate-${certificate.certificateId}`;
+    }
+    window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 500);
+  };
+
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto py-12 space-y-6">
@@ -79,9 +90,9 @@ export default function CertificatePage() {
   const isEligible = eligibilityData?.isEligible;
 
   return (
-    <div className="max-w-4xl mx-auto py-6 px-4 space-y-6 animate-fade-in pb-16">
+    <div className="max-w-4xl mx-auto py-6 px-3 sm:px-4 space-y-6 animate-fade-in pb-16">
       {/* Back Link */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between print:hidden">
         <Link
           to={`/courses/${id}`}
           className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-900 dark:hover:text-white"
@@ -98,23 +109,24 @@ export default function CertificatePage() {
       {certificate ? (
         <div className="space-y-6">
           {/* Actions Bar */}
-          <div className="card p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-purple-500/10 border-amber-500/30">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold">
+          <div className="card p-4 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-purple-500/10 border-amber-500/30 print:hidden">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold flex-shrink-0">
                 <Award className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-                  Verified Academic Certificate
+                  Official Course Completion Certificate
                 </h2>
-                <span className="text-xs font-mono text-amber-600 dark:text-amber-400 font-semibold">
+                <span className="text-xs font-mono text-amber-600 dark:text-amber-400 font-semibold break-all">
                   ID: {certificate.certificateId}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
+                type="button"
                 onClick={copyVerificationLink}
                 className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5"
               >
@@ -122,7 +134,8 @@ export default function CertificatePage() {
                 {copied ? 'Link Copied' : 'Share Verification Link'}
               </button>
               <button
-                onClick={() => window.print()}
+                type="button"
+                onClick={handlePrintCertificate}
                 className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 shadow-md shadow-primary-500/30"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -134,13 +147,13 @@ export default function CertificatePage() {
           {/* Printable Official Certificate Canvas */}
           <div
             id="edunexa-certificate"
-            className="card p-10 sm:p-14 border-8 border-double border-amber-600/40 relative overflow-hidden bg-gradient-to-br from-amber-50/40 via-white to-amber-50/20 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 shadow-2xl text-center space-y-6"
+            className="card p-6 sm:p-12 md:p-14 border-8 border-double border-amber-600/40 relative overflow-hidden bg-gradient-to-br from-amber-50/40 via-white to-amber-50/20 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 shadow-2xl text-center space-y-5 sm:space-y-6"
           >
             {/* Corner Decorative Borders */}
-            <div className="absolute top-3 left-3 w-12 h-12 border-t-2 border-l-2 border-amber-600" />
-            <div className="absolute top-3 right-3 w-12 h-12 border-t-2 border-r-2 border-amber-600" />
-            <div className="absolute bottom-3 left-3 w-12 h-12 border-b-2 border-l-2 border-amber-600" />
-            <div className="absolute bottom-3 right-3 w-12 h-12 border-b-2 border-r-2 border-amber-600" />
+            <div className="absolute top-3 left-3 w-10 h-10 sm:w-12 sm:h-12 border-t-2 border-l-2 border-amber-600" />
+            <div className="absolute top-3 right-3 w-10 h-10 sm:w-12 sm:h-12 border-t-2 border-r-2 border-amber-600" />
+            <div className="absolute bottom-3 left-3 w-10 h-10 sm:w-12 sm:h-12 border-b-2 border-l-2 border-amber-600" />
+            <div className="absolute bottom-3 right-3 w-10 h-10 sm:w-12 sm:h-12 border-b-2 border-r-2 border-amber-600" />
 
             {/* Platform Branding */}
             <div className="space-y-1">
@@ -150,79 +163,70 @@ export default function CertificatePage() {
                   ACADEMIC
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 uppercase tracking-widest font-semibold">
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 cert-print-muted uppercase tracking-widest font-semibold">
                 Council for High-Performance Academic Standards & Technical Education
               </p>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-1">
               <span className="text-xs uppercase tracking-widest font-bold text-amber-600 dark:text-amber-400">
                 Official Certificate of Course Completion
               </span>
-              <p className="text-xs text-gray-400 mt-1">This document certifies that</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 cert-print-muted mt-1">This document certifies that</p>
             </div>
 
             {/* Student Name */}
-            <div className="py-2">
-              <h1 className="text-3xl sm:text-4xl font-serif font-bold text-gray-900 dark:text-white tracking-wide border-b-2 border-amber-500/30 pb-3 max-w-lg mx-auto">
+            <div className="py-1">
+              <h1 className="text-2xl sm:text-4xl font-serif font-bold text-gray-900 dark:text-white tracking-wide border-b-2 border-amber-500/30 pb-3 max-w-xl mx-auto break-words">
                 {certificate.studentName}
               </h1>
-              <p className="text-xs text-gray-500 mt-2 font-medium">
-                {certificate.degree} in {certificate.branch} • {certificate.college}
+              <p className="text-xs text-gray-500 dark:text-gray-400 cert-print-muted mt-2 font-medium break-words">
+                {[certificate.degree, certificate.branch].filter(Boolean).join(' in ')}
+                {certificate.college ? ` • ${certificate.college}` : ''}
               </p>
             </div>
 
             {/* Achievement text */}
-            <div className="max-w-xl mx-auto space-y-2">
-              <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-                has successfully fulfilled all rigorous academic curriculum milestones, completed all <strong>22 mandatory practical assignments</strong>, and demonstrated distinguished mastery by passing the comprehensive 50-question final assessment with a grade of <strong>{certificate.grade}</strong> ({certificate.overallPercentage}%) in
+            <div className="max-w-2xl mx-auto space-y-2">
+              <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 cert-print-muted leading-relaxed">
+                has successfully fulfilled all rigorous academic curriculum milestones, completed all{' '}
+                <strong className="cert-print-dark">{certificate.assignmentsCompleted || 22} mandatory practical assignments</strong>,
+                and demonstrated distinguished mastery by passing the comprehensive final assessment with a grade of{' '}
+                <strong className="cert-print-dark">{certificate.grade}</strong> ({certificate.overallPercentage}%) in
               </p>
-              <h3 className="text-xl font-bold text-primary-600 dark:text-primary-400 pt-1">
+              <h3 className="text-lg sm:text-xl font-bold text-primary-600 dark:text-primary-400 pt-1 break-words">
                 {certificate.courseTitle}
               </h3>
             </div>
 
             {/* AI Citation */}
             {certificate.aiAchievementMessage && (
-              <div className="max-w-md mx-auto p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300 italic">
+              <div className="max-w-lg mx-auto p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-800 dark:text-amber-300 italic">
                 "{certificate.aiAchievementMessage}"
               </div>
             )}
 
-            {/* Footer with Signatures & QR */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 items-center sm:items-end gap-6 sm:gap-4 pt-8 border-t border-gray-200 dark:border-gray-800 text-center sm:text-left">
+            {/* Footer with Authorized Signatory & Certificate ID */}
+            <div className="flex flex-col sm:flex-row print:flex-row items-center sm:items-end print:items-end justify-between gap-4 pt-6 border-t border-gray-200 dark:border-gray-800 text-center sm:text-left print:text-left">
               <div>
-                <div className="font-serif italic text-base text-gray-800 dark:text-gray-200 font-bold">
-                  Dr. Rajesh Sharma
+                <div className="font-serif italic text-base text-gray-800 dark:text-gray-200 cert-print-dark font-bold">
+                  {certificate.signatureAuthority?.name || 'Dr. Rajesh Sharma'}
                 </div>
-                <div className="text-[10px] text-gray-400 font-semibold">
-                  Chairperson, Academic Standards Board
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 cert-print-muted font-semibold">
+                  {certificate.signatureAuthority?.title || 'Chairperson, Academic Standards Board'}
                 </div>
-                <div className="text-[10px] text-gray-400">Indian Institute of Technology Partner</div>
-              </div>
-
-              {/* Official Seal */}
-              <div className="text-center">
-                <div className="w-16 h-16 rounded-full border-2 border-dashed border-amber-600 text-amber-600 flex flex-col items-center justify-center mx-auto text-[9px] font-bold uppercase shadow-inner">
-                  <span>EduNexa</span>
-                  <span className="text-[7px]">VERIFIED</span>
+                <div className="text-[10px] text-gray-400 cert-print-muted">
+                  EduNexa Academic Accreditation Board
                 </div>
               </div>
 
-              <div className="text-right space-y-0.5">
-                <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200">
-                  Issued: {new Date(certificate.completionDate).toLocaleDateString()}
+              <div className="sm:text-right print:text-right space-y-0.5">
+                <div className="text-[11px] font-bold text-gray-800 dark:text-gray-200 cert-print-dark">
+                  Issued: {new Date(certificate.issueDate || certificate.completionDate).toLocaleDateString()}
                 </div>
-                <div className="text-[10px] text-gray-400 font-mono">
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 cert-print-muted font-mono">
                   ID: {certificate.certificateId}
                 </div>
-                <Link
-                  to={`/verify-certificate/${certificate.certificateId}`}
-                  target="_blank"
-                  className="text-[10px] text-primary-600 hover:underline inline-flex items-center gap-1 font-semibold"
-                >
-                  Verify Authenticity <ExternalLink className="w-2.5 h-2.5" />
-                </Link>
               </div>
             </div>
           </div>
