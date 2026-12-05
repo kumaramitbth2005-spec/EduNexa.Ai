@@ -58,7 +58,7 @@ const HighlightText = ({ text = '', query = '' }) => {
   );
 };
 
-export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
+export default function Topbar({ onMenuClick }) {
   const { darkMode, toggleDarkMode, user, isGuest, logout, openGuestUpgradeModal } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -389,11 +389,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }) {
   };
 
   return (
-    <header
-      className={`bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-2.5 sm:py-3 px-3 sm:pr-4 flex items-center gap-2 sm:gap-3 sticky top-0 z-20 transition-all duration-300 ${
-        sidebarCollapsed ? 'min-[1025px]:pl-8' : 'sm:pl-4'
-      }`}
-    >
+    <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 py-2.5 sm:py-3 px-3 sm:px-4 flex items-center gap-2 sm:gap-3 sticky top-0 z-20">
       {/* Mobile/Tablet menu button */}
       <button
         type="button"

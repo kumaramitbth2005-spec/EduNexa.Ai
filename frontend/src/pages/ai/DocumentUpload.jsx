@@ -400,7 +400,7 @@ export default function DocumentUpload() {
 
             {/* Coverage Stats */}
             {report.hasSyllabus && (
-              <div className="grid grid-cols-3 gap-4 mt-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-4">
                 {[
                   { label: 'Covered', value: report.coveredCount, color: 'text-green-600' },
                   { label: 'Partial', value: report.partialCount, color: 'text-yellow-600' },

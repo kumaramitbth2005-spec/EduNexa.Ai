@@ -199,11 +199,11 @@ export default function Landing() {
       <FixedScrollCanvas />
 
       {/* ── Fixed Navbar ── */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? 'bg-gray-950/85 backdrop-blur-xl border-b border-white/10 shadow-2xl py-3.5' : 'bg-transparent py-5'}`}>
-        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5 text-xl font-bold">
-            <span className="p-2 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 shadow-lg shadow-purple-500/25">
-              <GraduationCap size={20} className="text-white" />
+      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? 'bg-gray-950/85 backdrop-blur-xl border-b border-white/10 shadow-2xl py-3' : 'bg-transparent py-4 sm:py-5'}`}>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
+          <Link to="/" className="flex items-center gap-2 text-lg sm:text-xl font-bold flex-shrink-0">
+            <span className="p-1.5 sm:p-2 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 shadow-lg shadow-purple-500/25">
+              <GraduationCap size={18} className="text-white sm:w-5 sm:h-5" />
             </span>
             <span className="bg-gradient-to-r from-purple-400 via-blue-400 to-cyan-300 bg-clip-text text-transparent tracking-tight">EduNexa</span>
           </Link>
@@ -213,10 +213,10 @@ export default function Landing() {
             <a href="#how-it-works" className="hover:text-white transition-colors">How It Works</a>
             <a href="#testimonials" className="hover:text-white transition-colors">Reviews</a>
           </div>
-          <div className="flex items-center gap-3">
-            <Link to="/login" className="text-sm text-gray-300 hover:text-white transition-colors px-4 py-2 font-medium">Login</Link>
-            <Link to="/register" className="text-sm bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white px-5 py-2.5 rounded-xl font-semibold transition-all shadow-lg shadow-purple-500/25 hover:scale-105">
-              Get Started Free
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+            <Link to="/login" className="text-xs sm:text-sm text-gray-300 hover:text-white transition-colors px-2.5 sm:px-4 py-2 font-medium">Login</Link>
+            <Link to="/register" className="text-xs sm:text-sm bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-semibold transition-all shadow-lg shadow-purple-500/25 hover:scale-105 whitespace-nowrap">
+              Get Started<span className="hidden sm:inline"> Free</span>
             </Link>
           </div>
         </div>
