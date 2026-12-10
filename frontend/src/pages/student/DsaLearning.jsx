@@ -80,11 +80,8 @@ export default function DsaLearning() {
     const rich = richNotesMap[topicObj.topicId];
     if (!rich) return topicObj;
     return {
-      ...rich,
       ...topicObj,
-      visualNotes: rich.visualNotes || topicObj.visualNotes,
-      preparationPattern: rich.preparationPattern || topicObj.preparationPattern,
-      pdfSourceTag: rich.pdfSourceTag || topicObj.pdfSourceTag,
+      ...rich,
     };
   };
 
@@ -459,52 +456,151 @@ export default function DsaLearning() {
 
               {/* ── STEP 1: HANDWRITTEN NOTES, OVERVIEW & VISUAL DIAGRAMS ──────── */}
               {showStepSection(1) && (
-                <div className="space-y-6 min-w-0">
+                <div className="space-y-7 min-w-0">
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-primary-600">
                     <span>Step 1 of 5 • Handwritten Notes &amp; Concept Breakdown</span>
                   </div>
 
-                  <div className="space-y-3">
+                  {/* Quick Section Jump Pills for Fast Navigation */}
+                  {viewTopic.visualNotes && viewTopic.visualNotes.some((b) => b.id) && (
+                    <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700/70 space-y-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        Quick Jump to Notes Sections:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {viewTopic.visualNotes
+                          .filter((b) => b.id)
+                          .map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => document.getElementById(b.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-primary-600 dark:text-primary-400 hover:bg-primary-600 hover:text-white transition-colors"
+                            >
+                              {b.heading.replace(/Section \d+:\s*/, '').replace(/\s*\(Page.*\)/, '')}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
                     <h3 className="font-bold text-gray-900 dark:text-white text-base">Topic Overview &amp; Interview Motivation</h3>
-                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{viewTopic.overview}</p>
-                    <div className="p-3.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-900/40 text-xs text-amber-900 dark:text-amber-200">
-                      <strong>Why it matters for interviews: </strong>{viewTopic.importance}
+                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-7 whitespace-pre-line">{viewTopic.overview}</p>
+                    <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-900/40 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-7 whitespace-pre-line">
+                      <strong className="block mb-1">Why it matters for interviews:</strong>
+                      {viewTopic.importance}
                     </div>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <h3 className="font-bold text-gray-900 dark:text-white text-base">Structured Concept Notes (English &amp; Hindi)</h3>
-                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{viewTopic.conceptEnglish}</p>
+                    <p className="text-sm text-gray-700 dark:text-gray-300 leading-7 whitespace-pre-line">{viewTopic.conceptEnglish}</p>
                     {viewTopic.conceptHindi && (
-                      <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
-                        <strong className="text-primary-600">हिंदी नोट्स: </strong>{viewTopic.conceptHindi}
+                      <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 text-xs sm:text-sm text-gray-700 dark:text-gray-300 leading-7 whitespace-pre-line">
+                        <strong className="text-primary-600 block mb-1">हिंदी नोट्स:</strong>
+                        {viewTopic.conceptHindi}
                       </div>
                     )}
                   </div>
 
-                  {/* Visual Diagrams / Memory Layouts / Reference Tables from PDF */}
+                  {/* Visual Diagrams / Memory Layouts / Loop Traces / Line Lists from PDF */}
                   {viewTopic.visualNotes && viewTopic.visualNotes.map((block, bIdx) => (
-                    <div key={bIdx} className="space-y-3 min-w-0">
-                      <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white">{block.heading}</h4>
+                    <div key={bIdx} id={block.id} className="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800 min-w-0 scroll-mt-4">
+                      <h4 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white">{block.heading}</h4>
+
                       {block.kind === 'split-cards' && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {block.cards.map((card, cIdx) => (
                             <div
                               key={cIdx}
-                              className={`p-4 rounded-xl border min-w-0 ${
+                              className={`p-4 sm:p-5 rounded-xl border min-w-0 ${
                                 card.color === 'indigo'
                                   ? 'bg-indigo-50/50 dark:bg-indigo-950/25 border-indigo-200 dark:border-indigo-800/50'
                                   : 'bg-primary-50/50 dark:bg-primary-950/25 border-primary-200 dark:border-primary-800/50'
                               }`}
                             >
-                              <h5 className="font-bold text-xs sm:text-sm text-gray-900 dark:text-white mb-2">
+                              <h5 className="font-bold text-xs sm:text-sm text-gray-900 dark:text-white mb-3">
                                 {card.title}
                               </h5>
-                              <ul className="space-y-1 text-xs text-gray-700 dark:text-gray-300 font-mono">
-                                {card.items.map((item, iIdx) => (
-                                  <li key={iIdx} className="break-words">• {item}</li>
+                              <div className="space-y-2.5 text-xs sm:text-[13px] text-gray-800 dark:text-gray-200 leading-relaxed">
+                                {card.items.map((item, iIdx) =>
+                                  item === '---' ? (
+                                    <hr key={iIdx} className="border-gray-200/80 dark:border-gray-700/80 my-2" />
+                                  ) : (
+                                    <p key={iIdx} className="break-words font-mono leading-6">
+                                      {item}
+                                    </p>
+                                  )
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {block.kind === 'loop-traces' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {block.examples.map((ex, eIdx) => {
+                            const badgeStyle =
+                              ex.badgeColor === 'rose'
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                : ex.badgeColor === 'amber'
+                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                : ex.badgeColor === 'primary'
+                                ? 'bg-primary-100 text-primary-700 dark:bg-primary-950/70 dark:text-primary-300 border-primary-200 dark:border-primary-800'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+
+                            return (
+                              <div key={eIdx} className="card p-4 space-y-3 min-w-0 flex flex-col justify-between">
+                                <div className="space-y-3 min-w-0">
+                                  <h5 className="font-bold text-xs sm:text-sm text-gray-900 dark:text-white">
+                                    {ex.label}
+                                  </h5>
+                                  <pre className="p-3 rounded-lg bg-gray-950 text-emerald-400 font-mono text-xs overflow-x-auto max-w-full leading-6">
+                                    {ex.code}
+                                  </pre>
+                                  <div>
+                                    <span className={`inline-block px-2.5 py-1 rounded-md text-xs font-bold border ${badgeStyle}`}>
+                                      {ex.result}
+                                    </span>
+                                  </div>
+                                  <div className="space-y-2 pt-1">
+                                    {ex.notes.map((n, nIdx) => (
+                                      <p key={nIdx} className="text-xs text-gray-600 dark:text-gray-300 leading-6">
+                                        • {n}
+                                      </p>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {block.kind === 'line-list' && (
+                        <div className="space-y-4">
+                          {block.items.map((group, gIdx) => (
+                            <div key={gIdx} className="card p-4 sm:p-5 space-y-3 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-300">
+                                  {group.badge}
+                                </span>
+                                <h5 className="font-bold text-xs sm:text-sm text-gray-900 dark:text-white">
+                                  {group.title}
+                                </h5>
+                              </div>
+                              <div className="space-y-2.5 divide-y divide-gray-100 dark:divide-gray-800/80">
+                                {group.lines.map((line, lIdx) => (
+                                  <p
+                                    key={lIdx}
+                                    className="pt-2 first:pt-0 font-mono text-xs sm:text-[13px] text-gray-800 dark:text-gray-200 leading-6 whitespace-pre-wrap break-words"
+                                  >
+                                    {line}
+                                  </p>
                                 ))}
-                              </ul>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -516,7 +612,7 @@ export default function DsaLearning() {
                             <thead className="bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
                               <tr>
                                 {block.headers.map((h, hIdx) => (
-                                  <th key={hIdx} className="p-2.5 font-bold border-b border-gray-200 dark:border-gray-700">
+                                  <th key={hIdx} className="p-3 font-bold border-b border-gray-200 dark:border-gray-700">
                                     {h}
                                   </th>
                                 ))}
@@ -528,7 +624,7 @@ export default function DsaLearning() {
                                   {r.map((cell, cellIdx) => (
                                     <td
                                       key={cellIdx}
-                                      className={`p-2.5 align-top ${
+                                      className={`p-3 align-top leading-6 whitespace-pre-line ${
                                         cellIdx === 0 ? 'font-mono font-bold text-primary-600 dark:text-primary-400' : 'text-gray-700 dark:text-gray-300'
                                       }`}
                                     >
@@ -706,11 +802,11 @@ export default function DsaLearning() {
                     <span>Step 4 of 5 • Pattern Recognition &amp; Self-Check Recall</span>
                   </div>
 
-                  <div className="card p-4 sm:p-5 bg-primary-50/60 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-800/60 space-y-2">
+                  <div className="card p-4 sm:p-5 bg-primary-50/60 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-800/60 space-y-2.5">
                     <h3 className="font-extrabold text-sm sm:text-base text-primary-800 dark:text-primary-200">
                       {activePatternMeta.ruleTitle}
                     </h3>
-                    <p className="text-xs sm:text-sm font-mono text-gray-800 dark:text-gray-200 break-words leading-relaxed">
+                    <p className="text-xs sm:text-sm font-mono text-gray-800 dark:text-gray-200 break-words leading-7 whitespace-pre-line">
                       {activePatternMeta.template}
                     </p>
                   </div>
@@ -741,7 +837,7 @@ export default function DsaLearning() {
                                 </button>
                               </div>
                               {open && (
-                                <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-200/70 dark:border-emerald-800/50">
+                                <p className="text-xs sm:text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 rounded-lg border border-emerald-200/70 dark:border-emerald-800/50 leading-6 whitespace-pre-line">
                                   {item.a}
                                 </p>
                               )}

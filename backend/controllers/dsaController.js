@@ -5,7 +5,7 @@ const { ensureDsaTopicsSeeded } = require('../utils/dsaCurriculumData');
 // Standard 14 Modules Roadmap Definition
 const DSA_MODULES = [
   { id: 1, title: 'Programming Foundations', description: 'Variables, loops, arrays, functions, and algorithmic thinking' },
-  { id: 2, title: 'Time and Space Complexity', description: 'Big O notation, amortized analysis, best/worst case evaluations' },
+  { id: 2, title: 'Time and Space Complexity', description: 'Complete PDF Notes: Time & Space Complexity, Loop Tracing (i-vi), Recursion Trees & Core Array Foundations' },
   { id: 3, title: 'Arrays and Strings', description: 'Two pointers, sliding window, prefix sums, in-place manipulation' },
   { id: 4, title: 'Recursion and Backtracking', description: 'Recursion trees, base conditions, permutations, combination subsets' },
   { id: 5, title: 'Searching and Sorting', description: 'Binary search variants, merge sort, quick sort, custom comparators' },

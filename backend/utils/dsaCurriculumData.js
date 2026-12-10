@@ -104,20 +104,35 @@ function maxInArray(arr) {
     moduleId: 2,
     moduleTitle: 'Module 2: Time and Space Complexity',
     topicId: 'big-o-notation-analysis',
-    title: 'Big O Notation & Algorithmic Complexity Analysis',
+    title: 'Time & Space Complexity + Core Arrays Notes (Complete PDF Guide)',
     order: 1,
     difficulty: 'beginner',
     overview:
-      'Big O notation classifies algorithms by how runtime and memory scale with input size N: O(1) Constant < O(log n) Logarithmic < O(n) Linear < O(n log n) Linearithmic < O(n^2) Quadratic < O(c^n) Exponential < O(n!) Factorial.',
+      'Time Complexity measures how execution steps grow as input size (n) increases.\n' +
+      'Space Complexity measures total memory consumed, with interviews focusing on Auxiliary (Extra) Space.\n\n' +
+      'Covers all 4 pages of the lecture PDF: Asymptotic Notations, Loop Tracing (i-vi), Auxiliary Space & Recursion Trees, DSA Mind-Map, Contiguous Array Memory, == vs equals, Arrays.*, and ArrayList.',
     importance:
-      'Worst Case uses Big-O O(), Average Case uses Theta Theta(), and Best Case uses Omega Omega(). Interviewers prioritize Worst-Case Big-O guarantees and loop tracing accuracy.',
+      'Every coding interview expects you to analyze Time Complexity using Worst-Case Big-O O( ), evaluate Auxiliary Space accurately,\n' +
+      'and choose efficient Data Structures (Arrays, ArrayList, Stack, Queue, HashMap, Tree, Graph) cleanly.',
     prerequisites: ['Basic loops and conditional statements', 'Logarithm intuition (log2(16)=4, log2(2^10)=10)'],
     conceptEnglish:
-      'Trace loop counters carefully: additive steps (`i++`) give O(n); nested additive loops give O(n^2); multiplicative steps (`i = 1; i *= 2`) give O(log n); combined outer `i++` and inner `j *= 2` gives O(n log n). WATCH THE TRAP: `for (int i = 0; i <= n; i *= 5)` causes an INFINITE LOOP because 0 * 5 remains 0!',
+      '1. Always evaluate Worst-Case Big-O O( ) for interview guarantees.\n' +
+      '2. Track loop initial values + update rules carefully (avoid the i = 0 with *= infinite loop trap!).\n' +
+      '3. Count Extra (Auxiliary) Space separately: Variables take O(1), while Array, String, Stack, Queue, HashMap, and HashSet take O(n).\n' +
+      '4. Understand underlying memory: contiguous int (4 bytes) vs char (2 bytes), Stack vs Heap references, == vs equals(), Arrays.* helpers, and ArrayList.',
     conceptHindi:
-      'Big O सबसे खराब स्थिति (Worst Case) बताता है, Theta औसत और Omega सर्वोत्तम स्थिति। लूप i++ हो तो O(n), नेस्टेड लूप O(n^2), i*=2 हो तो O(log n) होता है। ध्यान दें: यदि i = 0 से शुरू करके i *= 5 करेंगे तो 0 * 5 = 0 होने से Infinite Loop हो जाएगा!',
+      '1. इंटरव्यू में हमेशा Worst Case यानी Big-O notation O( ) देखा जाता है।\n' +
+      '2. लूप में i++ हो तो O(n), i *= 2 (जब i >= 1 हो) तो O(log n) होता है।\n' +
+      '3. सावधानी: यदि i = 0 से शुरू करके i *= 5 करेंगे तो 0 * 5 = 0 होने से Infinite Loop बन जाएगा।\n' +
+      '4. Auxiliary Space का मतलब Extra Space है (Variable, Array, String, Stack, Queue, HashMap, HashSet)।\n' +
+      '5. Non-primitive में == हमेशा reference (मेमोरी पता) चेक करता है, जबकि equals() मान (value) चेक करता है।',
     syntaxAndOperations:
-      'O(1) < O(log n) < O(n) < O(n log n) < O(n^2) < O(c^n) < O(n!)\nWorst: Big-O O() | Average: Theta Θ() | Best: Omega Ω()',
+      'Growth Order (Fastest -> Slowest):\n' +
+      'O(1) -> O(log n) -> O(n) -> O(n log n) -> O(n^2) -> O(c^n) -> O(n!)\n\n' +
+      'Asymptotic Cases:\n' +
+      'Worst Case   -> Big-O   -> O( )\n' +
+      'Average Case -> Theta   -> Θ( )\n' +
+      'Best Case    -> Omega   -> Ω( )',
     stepByStepWorking:
       '1. Check loop start & update rule (avoid i=0 with *=).\n2. Count iterations for each loop.\n3. Multiply nested loops; add sequential loops.\n4. Drop constants & non-dominant terms.',
     dryRun: {
