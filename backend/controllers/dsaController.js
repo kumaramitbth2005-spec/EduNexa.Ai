@@ -1,5 +1,6 @@
 const DsaTopic = require('../models/DsaTopic');
 const TopicProgress = require('../models/TopicProgress');
+const { ensureDsaTopicsSeeded } = require('../utils/dsaCurriculumData');
 
 // Standard 14 Modules Roadmap Definition
 const DSA_MODULES = [
@@ -22,6 +23,7 @@ const DSA_MODULES = [
 // @GET /api/dsa/modules
 exports.getModules = async (req, res, next) => {
   try {
+    await ensureDsaTopicsSeeded();
     const topicCounts = await DsaTopic.aggregate([
       { $group: { _id: '$moduleId', count: { $sum: 1 } } },
     ]);
@@ -68,6 +70,7 @@ exports.getModules = async (req, res, next) => {
 // @GET /api/dsa/topics
 exports.getTopics = async (req, res, next) => {
   try {
+    await ensureDsaTopicsSeeded();
     const { moduleId, difficulty, search } = req.query;
     const query = {};
 
@@ -104,6 +107,7 @@ exports.getTopics = async (req, res, next) => {
 // @GET /api/dsa/topics/:topicId
 exports.getTopicDetail = async (req, res, next) => {
   try {
+    await ensureDsaTopicsSeeded();
     const topic = await DsaTopic.findOne({ topicId: req.params.topicId });
     if (!topic) return res.status(404).json({ success: false, message: 'DSA Topic not found.' });
 
@@ -131,6 +135,7 @@ exports.getTopicDetail = async (req, res, next) => {
 // @POST /api/dsa/topics/:topicId/progress
 exports.updateTopicProgress = async (req, res, next) => {
   try {
+    await ensureDsaTopicsSeeded();
     const { completed, bookmarked } = req.body;
     const { topicId } = req.params;
 
