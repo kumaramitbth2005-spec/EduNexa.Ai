@@ -8,11 +8,14 @@ import {
   TOP_50_WEEKLY_PLAN,
   TCS_QUESTIONS,
   INFOSYS_QUESTIONS,
+  COMPANY_SHEET_COLUMNS,
+  COMPANY_SHEET_TIERS,
+  COMPANY_SHEET_ROWS,
 } from '../../data/careerPrepData';
 import {
   Briefcase, CheckCircle2, ChevronDown, ChevronUp, ExternalLink,
   Code2, Users, Building2, BookOpen, Layers, Search, Sparkles,
-  Target, Filter, X, ArrowUpRight, Flame, Check
+  Target, Filter, X, ArrowUpRight, Flame, Check, Landmark
 } from 'lucide-react';
 
 const DSA_TOPICS = [
@@ -108,6 +111,8 @@ export default function CareerPage() {
 
   const [selectedPatternId, setSelectedPatternId] = useState(ARRAY_CORE_PATTERNS[0].id);
   const [selectedTop50Id, setSelectedTop50Id] = useState(TOP_50_CATEGORIES[0].id);
+  const [companyDirTier, setCompanyDirTier] = useState('all'); // 'all' | 'tier1' | 'tier2' | 'tier3'
+  const [companyDirSearch, setCompanyDirSearch] = useState('');
 
   // Persisted Problem Completion Tracker
   const [completedDsa, setCompletedDsa] = useState(() => {
@@ -340,6 +345,34 @@ export default function CareerPage() {
   const activePattern = ARRAY_CORE_PATTERNS.find((p) => p.id === selectedPatternId) || ARRAY_CORE_PATTERNS[0];
   const activeTop50 = TOP_50_CATEGORIES.find((c) => c.id === selectedTop50Id) || TOP_50_CATEGORIES[0];
 
+  const getExcelCellStyle = (fill) => {
+    if (fill === 'yellow') return 'bg-[#FFFF00] text-gray-950 font-bold border-amber-400';
+    if (fill === 'green') return 'bg-[#00B050] text-white font-bold border-emerald-700';
+    if (fill === 'blue') return 'bg-[#00B0F0] text-slate-950 font-bold border-sky-600';
+    return 'bg-gray-50 dark:bg-gray-800/80 text-gray-900 dark:text-gray-100 font-semibold';
+  };
+
+  const filteredSheetRows = useMemo(() => {
+    const q = companyDirSearch.trim().toLowerCase();
+    const isUnfiltered = companyDirTier === 'all' && !q;
+    if (isUnfiltered) return COMPANY_SHEET_ROWS;
+
+    return COMPANY_SHEET_ROWS.filter((row) => {
+      if (row.type === 'header') return true;
+      if (row.type === 'spacer') return false;
+      if (companyDirTier !== 'all' && row.tierId !== companyDirTier) return false;
+      if (q) {
+        const matchCompany = row.company.toLowerCase().includes(q);
+        const matchMerged = row.mergedBand?.text.toLowerCase().includes(q);
+        const matchSparse = row.sparseCells
+          ? Object.values(row.sparseCells).some((c) => c.text.toLowerCase().includes(q))
+          : false;
+        return matchCompany || matchMerged || matchSparse;
+      }
+      return true;
+    });
+  }, [companyDirTier, companyDirSearch]);
+
   return (
     <div className="space-y-6 animate-fade-in max-w-6xl pb-12">
       <div>
@@ -360,6 +393,7 @@ export default function CareerPage() {
           { id: 'top50', label: 'Top 50 Questions', icon: Flame },
           { id: 'dsa', label: 'DSA Roadmap Tracker', icon: Code2 },
           { id: 'interview', label: 'Technical & HR Prep', icon: Users },
+          { id: 'company', label: 'Company', icon: Landmark },
           { id: 'jobs', label: 'Verified Opportunities', icon: Layers },
         ].map((tab) => (
           <button
@@ -956,7 +990,235 @@ export default function CareerPage() {
       )}
 
       {/* ════════════════════════════════════════════════════════════════════════
-          TAB 6: VERIFIED OPPORTUNITIES
+          TAB 6: COMPANY DIRECTORY & REQUIRED TOPICS MATRIX (60 COMPANIES)
+      ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'company' && (
+        <div className="space-y-6 min-w-0">
+          {/* Group / Tier Required Topics Summary Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {COMPANY_SHEET_TIERS.map((tier) => (
+              <button
+                key={tier.id}
+                type="button"
+                onClick={() => setCompanyDirTier((prev) => (prev === tier.id ? 'all' : tier.id))}
+                className={`card p-4 text-left transition-all border-2 space-y-3 ${
+                  companyDirTier === tier.id
+                    ? 'border-primary-600 bg-primary-50/40 dark:bg-primary-950/30 shadow-md'
+                    : 'border-transparent hover:border-primary-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-300">
+                    {tier.rowRange}
+                  </span>
+                  <span className="text-[11px] font-semibold text-gray-400">
+                    {companyDirTier === tier.id ? 'Filtered' : 'Click to filter'}
+                  </span>
+                </div>
+                <h3 className="font-bold text-sm text-gray-900 dark:text-white">{tier.title}</h3>
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Most Required Topics (Exact Sheet):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {tier.topicBands.map((band) => (
+                      <span
+                        key={band.ref}
+                        className={`text-[11px] px-2 py-0.5 rounded border ${getExcelCellStyle(band.fill)}`}
+                        title={`Exact sheet location: ${band.ref}`}
+                      >
+                        <span className="opacity-70 font-mono text-[10px] mr-1">[{band.ref}]</span>
+                        {band.text}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Search & Group Filter Bar */}
+          <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                value={companyDirSearch}
+                onChange={(e) => setCompanyDirSearch(e.target.value)}
+                placeholder="Search company name (e.g. TCS, Swiggy, Google) or topic..."
+                className="input pl-9 pr-9 text-sm w-full"
+              />
+              {companyDirSearch && (
+                <button
+                  type="button"
+                  onClick={() => setCompanyDirSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: 'All 60 Companies' },
+                { id: 'tier1', label: 'Rows 2–21' },
+                { id: 'tier2', label: 'Rows 24–43' },
+                { id: 'tier3', label: 'Rows 46–65' },
+              ].map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => setCompanyDirTier(btn.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    companyDirTier === btn.id
+                      ? 'bg-primary-600 text-white'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Exact Sheet Location Matrix (Columns A, C–K, Rows 1–65) */}
+          <div className="card overflow-hidden min-w-0">
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2 bg-gray-50/80 dark:bg-gray-900/60">
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white">
+                  Company Sheet — Exact Companies &amp; Required Topics Map
+                </h2>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  All 60 companies grouped in exact sheet rows (2–21, 24–43, 46–65) with highlighted required topics in exact columns (C–K).
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-primary-600 dark:text-primary-400">
+                {filteredSheetRows.filter((r) => r.type === 'company').length} Companies shown
+              </span>
+            </div>
+
+            <div className="overflow-x-auto max-w-full">
+              <table className="w-full min-w-[760px] border-collapse text-xs">
+                <thead>
+                  <tr className="bg-gray-100 dark:bg-gray-800/90 text-gray-500 dark:text-gray-400 font-mono text-[11px]">
+                    <th className="w-10 px-2 py-2 border border-gray-200 dark:border-gray-700 text-center">Row</th>
+                    <th className="min-w-[230px] px-3 py-2 border border-gray-200 dark:border-gray-700 text-left">A</th>
+                    <th className="w-4 px-1 py-2 border border-gray-200 dark:border-gray-700 text-center"></th>
+                    {COMPANY_SHEET_COLUMNS.map((col) => (
+                      <th
+                        key={col}
+                        className="min-w-[72px] px-2 py-2 border border-gray-200 dark:border-gray-700 text-center"
+                      >
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSheetRows.map((item) => {
+                    if (item.type === 'spacer') {
+                      return (
+                        <tr key={item.row} className="h-5 bg-gray-100/70 dark:bg-gray-950/60">
+                          <td className="px-2 py-1 border border-gray-200 dark:border-gray-800 text-center font-mono text-[10px] text-gray-400">
+                            {item.row}
+                          </td>
+                          <td className="border border-gray-200 dark:border-gray-800"></td>
+                          <td className="border border-gray-200 dark:border-gray-800"></td>
+                          {COMPANY_SHEET_COLUMNS.map((col) => (
+                            <td key={col} className="border border-gray-200 dark:border-gray-800"></td>
+                          ))}
+                        </tr>
+                      );
+                    }
+
+                    if (item.type === 'header') {
+                      return (
+                        <tr key={item.row}>
+                          <td className="px-2 py-2 border border-gray-200 dark:border-gray-700 text-center font-mono text-[11px] text-gray-400 bg-gray-50 dark:bg-gray-900">
+                            1
+                          </td>
+                          <td className={`px-3 py-2 border text-left tracking-wide ${getExcelCellStyle(item.companyFill)}`}>
+                            {item.company}
+                          </td>
+                          <td className="border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"></td>
+                          {COMPANY_SHEET_COLUMNS.map((col) => (
+                            <td key={col} className="border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"></td>
+                          ))}
+                        </tr>
+                      );
+                    }
+
+                    const isTcs = item.company.startsWith('TCS');
+                    const isInfosys = item.company === 'Infosys';
+
+                    return (
+                      <tr key={item.row} className="hover:bg-primary-50/30 dark:hover:bg-primary-950/15 transition-colors">
+                        <td className="px-2 py-2 border border-gray-200 dark:border-gray-800 text-center font-mono text-[11px] text-gray-400 bg-gray-50/60 dark:bg-gray-900/40">
+                          {item.row}
+                        </td>
+                        <td className="px-3 py-2 border border-gray-200 dark:border-gray-800 font-semibold text-gray-900 dark:text-gray-100">
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{item.company}</span>
+                            {(isTcs || isInfosys) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCompany(isTcs ? 'tcs' : 'infosys');
+                                  setActiveTab('companies');
+                                }}
+                                className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-300 hover:bg-primary-600 hover:text-white transition-colors flex-shrink-0"
+                              >
+                                {isTcs ? '100 Qs →' : '22 Qs →'}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="border border-gray-200 dark:border-gray-800"></td>
+
+                        {item.mergedBand ? (
+                          <td
+                            colSpan={item.mergedBand.colSpan}
+                            title={`Exact sheet range: ${item.mergedBand.ref}`}
+                            className={`px-3 py-2 border text-center ${getExcelCellStyle(item.mergedBand.fill)}`}
+                          >
+                            {item.mergedBand.text}
+                          </td>
+                        ) : (
+                          COMPANY_SHEET_COLUMNS.map((col) => {
+                            const cell = item.sparseCells?.[col];
+                            return (
+                              <td
+                                key={col}
+                                title={cell ? `Exact sheet cell: ${cell.ref}` : undefined}
+                                className={`px-2 py-2 border border-gray-200 dark:border-gray-800 text-center whitespace-nowrap ${
+                                  cell ? getExcelCellStyle(cell.fill) : ''
+                                }`}
+                              >
+                                {cell ? cell.text : ''}
+                              </td>
+                            );
+                          })
+                        )}
+                      </tr>
+                    );
+                  })}
+                  {filteredSheetRows.filter((r) => r.type === 'company').length === 0 && (
+                    <tr>
+                      <td colSpan={12} className="p-8 text-center text-sm text-gray-500">
+                        No matching company or topic found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 7: VERIFIED OPPORTUNITIES
       ════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'jobs' && (
         <div className="space-y-4">
