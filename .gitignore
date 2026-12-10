@@ -17,7 +17,7 @@ build/
 
 # Database data directories
 backend/data/
-data/
+/data/
 *.sqlite
 *.db
 

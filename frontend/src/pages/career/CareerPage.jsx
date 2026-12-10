@@ -1,10 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import ProgressBar from '../../components/ui/ProgressBar';
 import {
+  ARRAY_CORE_PATTERNS,
+  PATTERN_STUDY_NOTES,
+  TOP_50_CATEGORIES,
+  TCS_ROLE_DIFFICULTY,
+  TOP_50_WEEKLY_PLAN,
+  TCS_QUESTIONS,
+  INFOSYS_QUESTIONS,
+} from '../../data/careerPrepData';
+import {
   Briefcase, CheckCircle2, ChevronDown, ChevronUp, ExternalLink,
-  Code2, Users, Star, Trophy, Building2, BookOpen, Layers
+  Code2, Users, Building2, BookOpen, Layers, Search, Sparkles,
+  Target, Filter, X, ArrowUpRight, Flame, Check
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 
 const DSA_TOPICS = [
   { id: 'arrays', name: 'Arrays & Two Pointers', total: 15, difficulty: 'Easy-Medium' },
@@ -82,52 +91,282 @@ const EXTERNAL_JOBS = [
   },
 ];
 
+const DIFF_STYLES = {
+  EASY: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+  MEDIUM: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
+  HARD: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
+};
+
 export default function CareerPage() {
-  const [activeTab, setActiveTab] = useState('dsa');
+  const [activeTab, setActiveTab] = useState('companies'); // companies, patterns, top50, dsa, interview, jobs
+  const [selectedCompany, setSelectedCompany] = useState('tcs'); // 'tcs' | 'infosys'
+  const [companyTopic, setCompanyTopic] = useState('');
+  const [companyDifficulty, setCompanyDifficulty] = useState(''); // '' | 'EASY' | 'MEDIUM' | 'HARD'
+  const [companySearch, setCompanySearch] = useState('');
+  const [groupByDifficulty, setGroupByDifficulty] = useState(true);
+  const [expandedSimilarKey, setExpandedSimilarKey] = useState(null);
+
+  const [selectedPatternId, setSelectedPatternId] = useState(ARRAY_CORE_PATTERNS[0].id);
+  const [selectedTop50Id, setSelectedTop50Id] = useState(TOP_50_CATEGORIES[0].id);
+
+  // Persisted Problem Completion Tracker
   const [completedDsa, setCompletedDsa] = useState(() => {
-    const saved = localStorage.getItem('edunexa_dsa_done');
-    return saved ? JSON.parse(saved) : {};
+    try {
+      const saved = localStorage.getItem('edunexa_dsa_done');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
   });
-  const [expandedFaq, setExpandedFaq] = useState(null);
+  const [solvedLeetCode, setSolvedLeetCode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('edunexa_lc_solved');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   useEffect(() => {
-    localStorage.setItem('edunexa_dsa_done', JSON.stringify(completedDsa));
+    try {
+      localStorage.setItem('edunexa_dsa_done', JSON.stringify(completedDsa));
+    } catch {}
   }, [completedDsa]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('edunexa_lc_solved', JSON.stringify(solvedLeetCode));
+    } catch {}
+  }, [solvedLeetCode]);
+
   const toggleDsaTopic = (id) => {
-    setCompletedDsa((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
+    setCompletedDsa((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleSolvedQuestion = (key) => {
+    setSolvedLeetCode((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const totalDsaCount = DSA_TOPICS.length;
   const completedDsaCount = Object.values(completedDsa).filter(Boolean).length;
   const dsaProgress = Math.round((completedDsaCount / totalDsaCount) * 100);
 
+  // Active Company Bank (TCS 100 vs Infosys)
+  const activeBank = selectedCompany === 'tcs' ? TCS_QUESTIONS : INFOSYS_QUESTIONS;
+
+  const availableTopics = useMemo(() => {
+    const counts = new Map();
+    activeBank.forEach((q) => {
+      (q.topics || []).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
+    });
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+  }, [activeBank]);
+
+  const filteredCompanyQuestions = useMemo(() => {
+    const searchLower = companySearch.trim().toLowerCase();
+    return activeBank.filter((q) => {
+      if (companyDifficulty && q.difficulty !== companyDifficulty) return false;
+      if (companyTopic && !(q.topics || []).includes(companyTopic)) return false;
+      if (searchLower) {
+        const matchTitle = q.title.toLowerCase().includes(searchLower);
+        const matchId = String(q.id) === searchLower || `#${q.id}` === searchLower;
+        const matchTopic = (q.topics || []).some((t) => t.toLowerCase().includes(searchLower));
+        if (!matchTitle && !matchId && !matchTopic) return false;
+      }
+      return true;
+    });
+  }, [activeBank, companyDifficulty, companyTopic, companySearch]);
+
+  const solvedInBank = activeBank.filter((q) => solvedLeetCode[`${selectedCompany}-${q.id}`]).length;
+
+  // Find same-difficulty + matching-topic questions for any clicked question
+  const getSimilarSameLevelQuestions = (targetQ) => {
+    const targetTopics = new Set(targetQ.topics || []);
+    return activeBank
+      .filter((other) => other.id !== targetQ.id && other.difficulty === targetQ.difficulty)
+      .map((other) => {
+        const overlap = (other.topics || []).filter((t) => targetTopics.has(t)).length;
+        return { ...other, overlap };
+      })
+      .sort((a, b) => b.overlap - a.overlap || (b.frequency || 0) - (a.frequency || 0))
+      .slice(0, 6);
+  };
+
+  const renderCompanyQuestionRow = (q) => {
+    const key = `${selectedCompany}-${q.id}`;
+    const isSolved = !!solvedLeetCode[key];
+    const isExpanded = expandedSimilarKey === key;
+    const similarList = isExpanded ? getSimilarSameLevelQuestions(q) : [];
+
+    return (
+      <div
+        key={key}
+        className={`rounded-xl border transition-all ${
+          isSolved
+            ? 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/30 dark:bg-emerald-950/15'
+            : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-primary-300 dark:hover:border-primary-800'
+        }`}
+      >
+        <div className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => toggleSolvedQuestion(key)}
+              aria-label={`Mark ${q.title} solved`}
+              className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors ${
+                isSolved
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'border-gray-300 dark:border-gray-600 hover:border-primary-500'
+              }`}
+            >
+              {isSolved && <Check className="w-3.5 h-3.5" />}
+            </button>
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono font-bold text-gray-400">#{q.id}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${DIFF_STYLES[q.difficulty]}`}>
+                  {q.difficulty}
+                </span>
+                {q.track && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300">
+                    {q.track}
+                  </span>
+                )}
+                {q.frequency !== undefined && (
+                  <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-0.5">
+                    <Flame className="w-3 h-3" /> {q.frequency}% Freq
+                  </span>
+                )}
+                {q.acceptance !== undefined && (
+                  <span className="text-[11px] text-gray-400">
+                    Acc: {(q.acceptance * 100).toFixed(1)}%
+                  </span>
+                )}
+              </div>
+
+              <a
+                href={q.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`font-bold text-sm sm:text-base inline-flex items-center gap-1.5 hover:text-primary-600 dark:hover:text-primary-400 transition-colors break-words ${
+                  isSolved ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'
+                }`}
+              >
+                <span>{q.title}</span>
+                <ExternalLink className="w-3.5 h-3.5 flex-shrink-0 text-primary-500" />
+              </a>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(q.topics || []).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setCompanyTopic(t)}
+                    className={`text-[11px] px-2 py-0.5 rounded-md transition-colors ${
+                      companyTopic === t
+                        ? 'bg-primary-600 text-white font-semibold'
+                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-primary-50 dark:hover:bg-primary-950/50'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0 pl-8 sm:pl-0">
+            <button
+              type="button"
+              onClick={() => setExpandedSimilarKey(isExpanded ? null : key)}
+              className="btn-secondary text-xs py-1.5 px-2.5 flex items-center gap-1"
+              title="Show other questions with the same difficulty and topics"
+            >
+              <span>Same {q.difficulty} Qs</span>
+              {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+            <a
+              href={q.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1"
+            >
+              <span>Solve</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+
+        {/* Same Difficulty & Pattern Recommendations */}
+        {isExpanded && (
+          <div className="px-4 pb-4 pt-2 border-t border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/30 space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400">
+              Recommended Same-Level ({q.difficulty}) Practice Questions:
+            </p>
+            {similarList.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {similarList.map((sim) => (
+                  <a
+                    key={sim.id}
+                    href={sim.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-primary-400 flex items-center justify-between gap-2 text-xs transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[11px] text-gray-400">#{sim.id}</span>
+                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold border ${DIFF_STYLES[sim.difficulty]}`}>
+                          {sim.difficulty}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-gray-800 dark:text-gray-200 truncate mt-0.5">{sim.title}</p>
+                      <p className="text-[10px] text-gray-400 truncate">{(sim.topics || []).slice(0, 3).join(' • ')}</p>
+                    </div>
+                    <ExternalLink className="w-3.5 h-3.5 text-primary-500 flex-shrink-0" />
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">No additional same-difficulty questions in this bank.</p>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const activePattern = ARRAY_CORE_PATTERNS.find((p) => p.id === selectedPatternId) || ARRAY_CORE_PATTERNS[0];
+  const activeTop50 = TOP_50_CATEGORIES.find((c) => c.id === selectedTop50Id) || TOP_50_CATEGORIES[0];
+
   return (
-    <div className="space-y-6 animate-fade-in max-w-5xl pb-12">
+    <div className="space-y-6 animate-fade-in max-w-6xl pb-12">
       <div>
         <h1 className="page-title flex items-center gap-2">
           <Briefcase className="w-6 h-6 text-primary-500" />
           Career & Placement Preparation Hub
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Structured DSA roadmaps, company interview questions, placement readiness, and verified internships
+          Company-wise LeetCode sheets (TCS & Infosys), Array Core Patterns (Amit Sir), Top 50 Placement Questions, Interview Q&A, and Opportunities
         </p>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 gap-2 sm:gap-6 overflow-x-auto">
+      <div className="flex border-b border-gray-200 dark:border-gray-800 gap-2 sm:gap-5 overflow-x-auto no-scrollbar">
         {[
-          { id: 'dsa', label: 'DSA Roadmap & Tracker', icon: Code2 },
+          { id: 'companies', label: 'TCS (100) & Infosys Prep', icon: Building2 },
+          { id: 'patterns', label: 'Array 20 Core Patterns', icon: Target },
+          { id: 'top50', label: 'Top 50 Questions', icon: Flame },
+          { id: 'dsa', label: 'DSA Roadmap Tracker', icon: Code2 },
           { id: 'interview', label: 'Technical & HR Prep', icon: Users },
-          { id: 'jobs', label: 'Verified Opportunities', icon: Building2 },
+          { id: 'jobs', label: 'Verified Opportunities', icon: Layers },
         ].map((tab) => (
           <button
             key={tab.id}
+            type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`pb-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-2 flex-shrink-0 ${
+            className={`pb-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap ${
               activeTab === tab.id
                 ? 'border-primary-600 text-primary-600 dark:text-primary-400'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
@@ -139,10 +378,484 @@ export default function CareerPage() {
         ))}
       </div>
 
-      {/* Tab 1: DSA Roadmap */}
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 1: COMPANY-WISE LEETCODE SHEETS (TCS 100 & INFOSYS)
+      ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'companies' && (
+        <div className="space-y-6">
+          {/* Clickable Company Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCompany('tcs');
+                setCompanyTopic('');
+                setCompanyDifficulty('');
+                setExpandedSimilarKey(null);
+              }}
+              className={`card p-5 text-left transition-all border-2 ${
+                selectedCompany === 'tcs'
+                  ? 'border-primary-600 bg-primary-50/40 dark:bg-primary-950/30 shadow-md'
+                  : 'border-transparent hover:border-primary-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-300">
+                  100 LeetCode Questions
+                </span>
+                <span className="text-xs font-semibold text-emerald-600">
+                  {TCS_QUESTIONS.filter((q) => solvedLeetCode[`tcs-${q.id}`]).length} / {TCS_QUESTIONS.length} Solved
+                </span>
+              </div>
+              <h2 className="text-lg font-extrabold text-gray-900 dark:text-white mt-2">
+                TCS Placement LeetCode Sheet
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Complete 100 high-frequency Ninja / Digital / Prime LeetCode problems sorted by frequency & acceptance with direct problem links.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCompany('infosys');
+                setCompanyTopic('');
+                setCompanyDifficulty('');
+                setExpandedSimilarKey(null);
+              }}
+              className={`card p-5 text-left transition-all border-2 ${
+                selectedCompany === 'infosys'
+                  ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/30 shadow-md'
+                  : 'border-transparent hover:border-indigo-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                  {INFOSYS_QUESTIONS.length} LeetCode Questions
+                </span>
+                <span className="text-xs font-semibold text-emerald-600">
+                  {INFOSYS_QUESTIONS.filter((q) => solvedLeetCode[`infosys-${q.id}`]).length} / {INFOSYS_QUESTIONS.length} Solved
+                </span>
+              </div>
+              <h2 className="text-lg font-extrabold text-gray-900 dark:text-white mt-2">
+                Infosys Questions (SE / DSE / SP)
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Topic-wise & difficulty-grouped preparation for Infosys System Engineer, Digital Specialist Engineer & Specialist Programmer.
+              </p>
+            </button>
+          </div>
+
+          {/* Filters Bar */}
+          <div className="card p-4 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="sm:col-span-2 relative">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={companySearch}
+                  onChange={(e) => setCompanySearch(e.target.value)}
+                  placeholder="Search by question name, #number, or topic..."
+                  className="input pl-9 pr-9 text-sm"
+                />
+                {companySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCompanySearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <select
+                  value={companyTopic}
+                  onChange={(e) => setCompanyTopic(e.target.value)}
+                  className="input text-sm"
+                >
+                  <option value="">All Topics ({activeBank.length})</option>
+                  {availableTopics.map(([topicName, count]) => (
+                    <option key={topicName} value={topicName}>
+                      {topicName} ({count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <select
+                  value={companyDifficulty}
+                  onChange={(e) => setCompanyDifficulty(e.target.value)}
+                  className="input text-sm"
+                >
+                  <option value="">All Difficulty Levels</option>
+                  <option value="EASY">Easy</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HARD">Hard</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Topic Quick Chips + Difficulty Group Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap gap-1.5">
+                {['', 'Array', 'String', 'Hash Table', 'Two Pointers', 'Sliding Window', 'Dynamic Programming', 'Binary Search', 'Math', 'Database'].map((t) => (
+                  <button
+                    key={t || 'all'}
+                    type="button"
+                    onClick={() => setCompanyTopic(t)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      companyTopic === t
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                    }`}
+                  >
+                    {t || 'All Topics'}
+                  </button>
+                ))}
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={groupByDifficulty}
+                  onChange={(e) => setGroupByDifficulty(e.target.checked)}
+                  className="rounded text-primary-600"
+                />
+                Group Same Difficulty Together
+              </label>
+            </div>
+          </div>
+
+          {/* Results Summary */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+            <span>
+              Showing <strong className="text-primary-600">{filteredCompanyQuestions.length}</strong> of {activeBank.length} questions •{' '}
+              <strong className="text-emerald-600">{solvedInBank}</strong> solved
+            </span>
+            {(companyTopic || companyDifficulty || companySearch) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCompanyTopic('');
+                  setCompanyDifficulty('');
+                  setCompanySearch('');
+                }}
+                className="text-primary-600 font-semibold hover:underline"
+              >
+                Clear All Filters
+              </button>
+            )}
+          </div>
+
+          {/* Grouped by Difficulty (EASY / MEDIUM / HARD) or Flat List */}
+          {filteredCompanyQuestions.length === 0 ? (
+            <div className="card p-8 text-center text-sm text-gray-500">
+              No matching LeetCode questions found. Try clearing filters.
+            </div>
+          ) : groupByDifficulty && !companyDifficulty ? (
+            <div className="space-y-6">
+              {['EASY', 'MEDIUM', 'HARD'].map((diff) => {
+                const items = filteredCompanyQuestions.filter((q) => q.difficulty === diff);
+                if (items.length === 0) return null;
+                return (
+                  <div key={diff} className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold border ${DIFF_STYLES[diff]}`}>
+                        {diff} ({items.length})
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        All {diff.toLowerCase()} level questions grouped together — click any question to open on LeetCode
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">{items.map(renderCompanyQuestionRow)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-2.5">{filteredCompanyQuestions.map(renderCompanyQuestionRow)}</div>
+          )}
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 2: ARRAY 20 CORE PATTERNS (MAPPED BY AMIT SIR)
+      ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'patterns' && (
+        <div className="space-y-6">
+          <div className="card p-5 bg-gradient-to-r from-indigo-900 via-primary-900 to-purple-900 text-white shadow-xl space-y-2">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white/15">
+              LeetCode Mapped by Amit Sir
+            </span>
+            <h2 className="text-xl sm:text-2xl font-extrabold">
+              20 Array Problems to Master 5 Core Interview Patterns
+            </h2>
+            <p className="text-xs sm:text-sm text-indigo-100 max-w-2xl">
+              Out of 2400+ array problems on LeetCode, mastering these 5 patterns unlocks Two Pointers, Fixed & Variable Sliding Window, Prefix Sum, and Kadane's Algorithm.
+            </p>
+          </div>
+
+          {/* Clickable 5 Pattern Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {ARRAY_CORE_PATTERNS.map((pat) => {
+              const isSelected = pat.id === activePattern.id;
+              return (
+                <button
+                  key={pat.id}
+                  type="button"
+                  onClick={() => setSelectedPatternId(pat.id)}
+                  className={`card p-4 text-left transition-all border-2 ${
+                    isSelected
+                      ? 'border-primary-600 bg-primary-50/50 dark:bg-primary-950/30 shadow-md'
+                      : 'border-transparent hover:border-primary-300'
+                  }`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary-600">
+                    Pattern {pat.number}
+                  </span>
+                  <h3 className="font-bold text-sm text-gray-900 dark:text-white mt-1 line-clamp-2">
+                    {pat.title}
+                  </h3>
+                  <p className="text-[11px] text-gray-400 mt-1">{pat.problems.length} Problems</p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Selected Pattern Deep-Dive */}
+          <div className="card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800 pb-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">
+                  {activePattern.number}. {activePattern.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                  {activePattern.subtitle}
+                </p>
+              </div>
+              <pre className="p-3 rounded-xl bg-gray-950 text-emerald-400 text-xs font-mono overflow-x-auto max-w-full">
+                {activePattern.takeaway}
+              </pre>
+            </div>
+
+            <div className="space-y-2.5">
+              {activePattern.problems.map((p) => {
+                const key = `pattern-${p.no}`;
+                const solved = !!solvedLeetCode[key];
+                return (
+                  <div
+                    key={p.no}
+                    className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      solved
+                        ? 'border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/30 dark:bg-emerald-950/15'
+                        : 'border-gray-200 dark:border-gray-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSolvedQuestion(key)}
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${
+                          solved ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-300 dark:border-gray-600'
+                        }`}
+                      >
+                        {solved && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono text-gray-400">#{p.no}</span>
+                          <span className="text-xs font-bold text-primary-600 bg-primary-50 dark:bg-primary-950 px-2 py-0.5 rounded">
+                            {p.lcId}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${DIFF_STYLES[p.difficulty]}`}>
+                            {p.difficulty}
+                          </span>
+                        </div>
+                        <a
+                          href={p.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`font-bold text-sm hover:text-primary-600 inline-flex items-center gap-1.5 mt-1 ${
+                            solved ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'
+                          }`}
+                        >
+                          <span>{p.title}</span>
+                          <ExternalLink className="w-3.5 h-3.5 text-primary-500 flex-shrink-0" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <a
+                      href={p.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1 self-start sm:self-auto flex-shrink-0"
+                    >
+                      <span>Open on LeetCode</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="text-xs text-primary-600 dark:text-primary-400 font-medium">
+              💡 {activePattern.note}
+            </p>
+          </div>
+
+          {/* Study Notes */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {PATTERN_STUDY_NOTES.map((note, idx) => (
+              <div key={idx} className="card p-4 space-y-1.5 border-l-4 border-l-primary-500">
+                <h4 className="font-bold text-sm text-gray-900 dark:text-white">{note.title}</h4>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{note.detail}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 3: TOP 50 INTERVIEW QUESTIONS & SMART ROADMAP
+      ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'top50' && (
+        <div className="space-y-6">
+          {/* Category Pills */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {TOP_50_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedTop50Id(cat.id)}
+                className={`card p-4 text-left transition-all border-2 ${
+                  cat.id === activeTop50.id
+                    ? 'border-primary-600 bg-primary-50/40 dark:bg-primary-950/30 shadow-md'
+                    : 'border-transparent hover:border-primary-300'
+                }`}
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary-600">
+                  {cat.badge}
+                </span>
+                <h3 className="font-bold text-sm text-gray-900 dark:text-white mt-1">
+                  {cat.number}. {cat.title}
+                </h3>
+                <p className="text-[11px] text-gray-400 mt-0.5">{cat.questions.length} Questions</p>
+              </button>
+            ))}
+          </div>
+
+          {/* Active Top-50 Category Questions */}
+          <div className="card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">
+                  {activeTop50.number}. {activeTop50.title}
+                </h3>
+                {activeTop50.example && (
+                  <p className="text-xs font-mono text-primary-600 mt-1">{activeTop50.example}</p>
+                )}
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary-50 dark:bg-primary-950 text-primary-600">
+                {activeTop50.badge}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {activeTop50.questions.map((q) => {
+                const key = `top50-${q.no}`;
+                const solved = !!solvedLeetCode[key];
+                return (
+                  <div
+                    key={q.no}
+                    className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => toggleSolvedQuestion(key)}
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${
+                          solved ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-300 dark:border-gray-600'
+                        }`}
+                      >
+                        {solved && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                      <span className="text-xs font-mono font-bold text-gray-400">#{q.no}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${DIFF_STYLES[q.difficulty]}`}>
+                        {q.difficulty}
+                      </span>
+                      {q.link ? (
+                        <a
+                          href={q.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`text-sm font-semibold hover:text-primary-600 inline-flex items-center gap-1 ${
+                            solved ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'
+                          }`}
+                        >
+                          {q.title}
+                          <ExternalLink className="w-3.5 h-3.5 text-primary-500" />
+                        </a>
+                      ) : (
+                        <span className={`text-sm font-semibold ${solved ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}>
+                          {q.title}
+                        </span>
+                      )}
+                    </div>
+
+                    {q.link && (
+                      <a
+                        href={q.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary text-xs py-1 px-2.5 flex items-center gap-1"
+                      >
+                        LeetCode <ArrowUpRight className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Role Breakdown & Weekly Strategy */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="card p-5 space-y-3">
+              <h4 className="font-bold text-sm text-gray-900 dark:text-white">Role Difficulty Breakdown</h4>
+              <div className="space-y-2">
+                {TCS_ROLE_DIFFICULTY.map((item) => (
+                  <div key={item.role} className="p-2.5 rounded-lg bg-gray-50 dark:bg-gray-800/60 flex items-center justify-between text-xs">
+                    <span className="font-bold text-gray-900 dark:text-white">{item.role}</span>
+                    <span className="text-primary-600 font-semibold">{item.difficulty}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="card p-5 space-y-3">
+              <h4 className="font-bold text-sm text-gray-900 dark:text-white">5-Week Smart Strategy</h4>
+              <ul className="space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+                {TOP_50_WEEKLY_PLAN.map((step, i) => (
+                  <li key={i} className="flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 4: EXISTING DSA ROADMAP TRACKER
+      ════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'dsa' && (
         <div className="space-y-6">
-          {/* Progress Card */}
           <div className="card p-6 bg-gradient-to-r from-primary-900 to-indigo-950 text-white shadow-xl">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
               <div>
@@ -156,7 +869,6 @@ export default function CareerPage() {
             <ProgressBar value={dsaProgress} color="yellow" height="h-3" />
           </div>
 
-          {/* Topics List */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {DSA_TOPICS.map((topic) => {
               const isChecked = !!completedDsa[topic.id];
@@ -203,7 +915,9 @@ export default function CareerPage() {
         </div>
       )}
 
-      {/* Tab 2: Interview Prep */}
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 5: INTERVIEW PREP (TECHNICAL & HR)
+      ════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'interview' && (
         <div className="space-y-6">
           <div className="space-y-3">
@@ -241,7 +955,9 @@ export default function CareerPage() {
         </div>
       )}
 
-      {/* Tab 3: Verified Opportunities */}
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB 6: VERIFIED OPPORTUNITIES
+      ════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'jobs' && (
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-xs text-blue-800 dark:text-blue-200">
@@ -279,4 +995,3 @@ export default function CareerPage() {
     </div>
   );
 }
-
